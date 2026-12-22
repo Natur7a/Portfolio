@@ -82,11 +82,13 @@ export default function Sky() {
     let slow = 0
     let lastFrame = 0
     let drawnAs = ""
+    let styledProgress = -1
     let wetUntil = 0
     let lastScroll = scrollY
     let speed = 0
     const born = performance.now()
-    const ripples = Array.from({ length: 8 }, () => ({ x: 0, y: 0, at: -99, big: false }))
+    // Timestamps are in milliseconds. Start with all rings already expired.
+    const ripples = Array.from({ length: 8 }, () => ({ x: 0, y: 0, at: -3001, big: false }))
     let nextRipple = 0
 
     const lenis = still ? null : new Lenis({ lerp: 0.09, anchors: { offset: -66 }, wheelMultiplier: 0.95 })
@@ -118,6 +120,7 @@ export default function Sky() {
       dpr = Math.min(devicePixelRatio, 1.4) * quality
       scene?.resize(width, height, dpr)
       drawnAs = ""
+      styledProgress = -1
     }
 
     const tone = (value: "dark" | "light") => {
@@ -128,6 +131,7 @@ export default function Sky() {
     // Reveal the normal text and CSS backgrounds until Three can paint again.
     const onLost = () => {
       contextLost = true
+      galleryReady = false
       scene?.releaseResources()
       root.classList.remove("gl")
       canvas.style.visibility = "hidden"
@@ -221,7 +225,6 @@ export default function Sky() {
         water.uHasText.value = wet && drain < 1 ? 1 : 0
         water.uDrain.value = drain * (1 - blend)
         headline.style.opacity = wet ? "0" : ""
-        stage.style.setProperty("--intro-rest", String(1 - between(0, 0.085, progress)))
         if (blend < 1) {
           const view = mixView(views.rest, views.funnel, between(0.03, 0.34, progress))
           view.opacity *= 1 - blend
@@ -245,12 +248,16 @@ export default function Sky() {
           water.uFrame.value.set(side, stageTop + top, width - side * 2, height - top - bottom)
           water.uFrameWobble.value = 60 * Math.sin(Math.PI * Math.min(settle * 1.02, 1)) + speed * 0.16
         }
-        stage.style.setProperty("--reel", String(reveal))
-        stage.style.setProperty("--photo", String(between(0.4, 0.5, progress)))
-        stage.style.setProperty("--expand", String(between(0.47, 0.68, progress)))
-        stage.style.setProperty("--widgets", String(between(0.6, 0.72, progress)))
-        stage.style.setProperty("--launcher", String(between(0.68, 0.8, progress)))
-        stage.style.setProperty("--reel-lift", `${bottom}px`)
+        if (progress !== styledProgress) {
+          styledProgress = progress
+          stage.style.setProperty("--intro-rest", String(1 - between(0, 0.085, progress)))
+          stage.style.setProperty("--reel", String(reveal))
+          stage.style.setProperty("--photo", String(between(0.4, 0.5, progress)))
+          stage.style.setProperty("--expand", String(between(0.47, 0.68, progress)))
+          stage.style.setProperty("--widgets", String(between(0.6, 0.72, progress)))
+          stage.style.setProperty("--launcher", String(between(0.68, 0.8, progress)))
+          stage.style.setProperty("--reel-lift", `${bottom}px`)
+        }
         tone(settle > 0.6 || stageTop < -height * 0.9 ? "light" : "dark")
       } else if (riverBox.top < height * 1.15 && riverBox.bottom > -height * 0.15) {
         // A river runs between the projects and the work
@@ -292,7 +299,7 @@ export default function Sky() {
       const inField = (inIntro && progress < 0.14) || show === "galaxy" || deepBox.bottom < height * 0.85
       setSoundScene(inField ? "field" : show ? "water" : "quiet", still ? 0 : speed)
       canvas.style.visibility = show ? "visible" : "hidden"
-      if (show) scene.render(show)
+      if (show) scene.render(show, root.dataset.gate === "open")
     }
 
     import("./scene").then(async (module) => {

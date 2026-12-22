@@ -1,6 +1,6 @@
 import * as THREE from "three"
 import {
-  galaxyVert, planeFrag, planeVert, pointFrag, speckVert, trailFrag, trailVert, waterFrag, waterVert,
+  calmFrag, galaxyVert, planeFrag, planeVert, pointFrag, speckVert, trailFrag, trailVert, waterFrag, waterVert,
 } from "./shaders"
 
 function randomFrom(seed: number) {
@@ -34,6 +34,10 @@ export class SkyScene {
   private orbitScene = new THREE.Scene()
   private galaxyScene = new THREE.Scene()
   private screen = new THREE.Scene()
+  private quad: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
+  private calm: THREE.ShaderMaterial
+  private disturbed: THREE.ShaderMaterial
+  private bounded: THREE.ShaderMaterial
   private camera = new THREE.PerspectiveCamera(42, 1, 0.1, 60)
   private galaxyCamera = new THREE.PerspectiveCamera(42, 1, 0.1, 60)
   private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
@@ -43,7 +47,7 @@ export class SkyScene {
   private galaxyUniforms = { uTime: { value: 0 }, uGrow: { value: 1 }, uOpacity: { value: 1 }, uDpr: { value: 1 } }
   private meshes: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = []
   private disposables: { dispose(): void }[] = []
-  private gone = false
+  private generation = 0
   private width = 1
   private height = 1
 
@@ -69,16 +73,17 @@ export class SkyScene {
     this.galaxyCamera.position.z = 8
     this.buildGalaxy(small ? 10000 : 24000)
 
-    const quad = new THREE.Mesh(
-      new THREE.PlaneGeometry(2, 2),
-      new THREE.ShaderMaterial({
-        vertexShader: waterVert, fragmentShader: waterFrag, uniforms: this.water, transparent: true,
-        blending: THREE.NoBlending, depthTest: false, depthWrite: false,
-      }),
-    )
-    quad.frustumCulled = false
-    this.screen.add(quad)
-    this.disposables.push(quad.geometry, quad.material)
+    const pass = (fragmentShader: string, defines = {}) => new THREE.ShaderMaterial({
+      vertexShader: waterVert, fragmentShader, defines, uniforms: this.water,
+      blending: THREE.NoBlending, depthTest: false, depthWrite: false,
+    })
+    this.calm = pass(calmFrag)
+    this.disturbed = pass(waterFrag)
+    this.bounded = pass(waterFrag, { WATER_EDGE: 1 })
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.calm)
+    this.quad.frustumCulled = false
+    this.screen.add(this.quad)
+    this.disposables.push(this.quad.geometry, this.calm, this.disturbed, this.bounded)
   }
 
   private additive(vertexShader: string, fragmentShader: string, uniforms: Record<string, THREE.IUniform>) {
@@ -111,7 +116,9 @@ export class SkyScene {
       }
     }
     const lines = new THREE.BufferGeometry()
-    lines.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 3), 3))
+    // The vertex shaders compute positions. An explicit draw count avoids
+    // allocating and uploading a second, all-zero position buffer.
+    lines.setDrawRange(0, count)
     lines.setAttribute("aTrail", new THREE.BufferAttribute(data, 4))
     lines.setAttribute("aGlint", new THREE.BufferAttribute(glint, 1))
     const trailMesh = new THREE.LineSegments(lines, this.additive(trailVert, trailFrag, this.orbitUniforms))
@@ -123,7 +130,7 @@ export class SkyScene {
       dots.set([0.5 + Math.pow(random(), 1.3) * 11, random() * Math.PI * 2, far ? (random() - 0.5) * 9 : (random() - 0.5) * 0.18, Math.pow(random(), 2.2)], i * 4)
     }
     const points = new THREE.BufferGeometry()
-    points.setAttribute("position", new THREE.BufferAttribute(new Float32Array(specks * 3), 3))
+    points.setDrawRange(0, specks)
     points.setAttribute("aSpeck", new THREE.BufferAttribute(dots, 4))
     const speckMesh = new THREE.Points(points, this.additive(speckVert, pointFrag, this.orbitUniforms))
     trailMesh.frustumCulled = speckMesh.frustumCulled = false
@@ -139,7 +146,7 @@ export class SkyScene {
       data.set([0.12 + Math.pow(random(), 0.8) * 5, Math.floor(random() * 8), random() < 0.12 ? random() * 6 : spread, random()], i * 4)
     }
     const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 3), 3))
+    geometry.setDrawRange(0, count)
     geometry.setAttribute("aStar", new THREE.BufferAttribute(data, 4))
     const mesh = new THREE.Points(geometry, this.additive(galaxyVert, pointFrag, this.galaxyUniforms))
     mesh.frustumCulled = false
@@ -184,21 +191,30 @@ export class SkyScene {
     this.orbitUniforms.uDpr.value = this.galaxyUniforms.uDpr.value = dpr
   }
 
-  /** Only fetch the gallery when the intro is in view. Spread uploads over separate frames. */
+  /** Prepare the next passes before scrolling reaches them. Reuse images
+   * after a context reset, but never upload work from the old context. */
   warm() {
-    this.buildPlanes()
+    if (!this.meshes.length) this.buildPlanes()
+    const generation = this.generation
+    const ready = () => this.generation === generation && !this.renderer.getContext().isContextLost()
     const jobs = [
-      () => this.renderer.compile(this.galaxyScene, this.galaxyCamera),
+      () => this.renderer.compile(new THREE.Mesh(this.quad.geometry, [this.disturbed, this.bounded]), this.flat, this.screen),
+      () => {
+        // Three keys programs by output color space. The gallery draws offscreen.
+        this.renderer.setRenderTarget(this.target)
+        this.renderer.compile(this.galaxyScene, this.galaxyCamera)
+        this.renderer.setRenderTarget(null)
+      },
       ...this.meshes.map((mesh) => async () => {
         const map = mesh.material.uniforms.tMap.value as THREE.Texture
         const image = map.image as HTMLImageElement | undefined
         if (!image) return
         await image.decode().catch(() => {})
-        if (!this.gone && !this.renderer.getContext().isContextLost()) this.renderer.initTexture(map)
+        if (ready()) this.renderer.initTexture(map)
       }),
     ]
     const next = async () => {
-      if (this.gone || this.renderer.getContext().isContextLost()) return
+      if (!ready()) return
       await jobs.shift()?.()
       if (jobs.length) setTimeout(next, 60)
     }
@@ -226,7 +242,11 @@ export class SkyScene {
     this.galaxyUniforms.uGrow.value = 0.62 + progress * 1.15
     this.galaxyUniforms.uOpacity.value = 0.95 * blend
     const narrow = this.width < this.height ? 0.62 : 1
+    const fade = blend * Math.max(0, 1 - progress * 1.8) * Math.min(1, progress * 5)
     this.meshes.forEach((mesh, i) => {
+      // Zero alpha would still draw and sample each texture behind the desktop.
+      mesh.visible = fade > 0
+      if (!mesh.visible) return
       // Each screen rides a spiral from the core to just past the camera
       const life = (i / this.meshes.length + time * 0.035 + progress * 0.75) % 1
       const angle = i * 2.4 + life * 3.4
@@ -236,14 +256,13 @@ export class SkyScene {
       mesh.rotation.set(Math.sin(angle * 1.3) * calm * 1.1, Math.cos(angle) * (0.25 + calm * 1.5), Math.sin(angle) * calm * 1.2 + 0.08)
       const size = 1.25 * narrow
       mesh.scale.set(size * mesh.userData.aspect, size, size)
-      const fade = Math.max(0, 1 - progress * 1.8)
-      mesh.material.uniforms.uAlpha.value = blend * fade * Math.min(1, life * 7) * Math.min(1, (1 - life) * 9) * Math.min(1, progress * 5)
+      mesh.material.uniforms.uAlpha.value = fade * Math.min(1, life * 7) * Math.min(1, (1 - life) * 9)
       mesh.material.uniforms.uBend.value = calm * 0.8
       mesh.renderOrder = life
     })
   }
 
-  render(which: "orbit" | "blend" | "galaxy") {
+  render(which: "orbit" | "blend" | "galaxy", behindGate: boolean) {
     this.renderer.setRenderTarget(this.target)
     if (which !== "galaxy") this.renderer.render(this.orbitScene, this.camera)
     if (which !== "orbit") {
@@ -253,6 +272,22 @@ export class SkyScene {
       this.renderer.autoClear = true
     }
     this.renderer.setRenderTarget(null)
+    // Some drivers defer work until the first draw. Prime both effects on
+    // the entrance's hidden frame, then paint the full canvas as usual.
+    if (behindGate) {
+      this.renderer.setViewport(0, 0, 1, 1)
+      for (const pass of [this.disturbed, this.bounded]) {
+        this.quad.material = pass
+        this.renderer.render(this.screen, this.flat)
+      }
+      this.renderer.setViewport(0, 0, this.width, this.height)
+    }
+    // A uniform branch can still run every edge calculation on some GPUs.
+    // Select one program for the whole frame, sharing the same scene texture.
+    const u = this.water
+    const edge = u.uFrameOn.value || u.uWell.value > 0 || u.uLevel.value > -400 || u.uFloor.value < 9e3
+    const motion = u.uWet.value || u.uHasText.value || u.uDrain.value > 0 || u.uSurge.value > 1e-6 || u.uGlow.value > 1e-6
+    this.quad.material = edge ? this.bounded : motion ? this.disturbed : this.calm
     this.renderer.render(this.screen, this.flat)
   }
 
@@ -269,13 +304,13 @@ export class SkyScene {
   // Drop handles while they still belong to this context. Three can upload
   // the same geometry and images again on the first frame after restoration.
   releaseResources() {
+    this.generation++
     this.disposables.forEach((item) => item.dispose())
     this.water.tText.value?.dispose()
     this.target.dispose()
   }
 
   dispose() {
-    this.gone = true
     this.releaseResources()
     this.renderer.dispose()
   }

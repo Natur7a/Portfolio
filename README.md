@@ -28,7 +28,7 @@ Then open http://localhost:3000.
 
 ## How the water works
 
-One fixed canvas sits behind the home page. `src/components/sky/Sky.tsx` reads the scroll position and decides what the water does. The last shader in `src/components/sky/shaders.ts` treats the scene as a body of water: `surface()` gives the distance to its edge, and each transition only moves that edge.
+One fixed canvas sits behind the home page. `src/components/sky/Sky.tsx` reads the scroll position and decides what the water does. `scene.ts` picks one final shader per frame. Calm scenes combine the particles and sky directly. Ripples and the drain add distortion. Only scenes with a visible boundary need `surface()` in `shaders.ts`, which measures the distance to the edge.
 
 - The headline is redrawn into the canvas (`headline.ts`), so it can ripple and go down the drain.
 - The intro spans 3.8 screen heights. The whirlpool and galaxy overlap as you scroll through the reveal. Reduced motion and browsers without WebGL use a single screen.

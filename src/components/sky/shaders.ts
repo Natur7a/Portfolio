@@ -101,22 +101,42 @@ varying vec2 vUv;
 void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }
 `
 
-/**
- * The last pass. The scene behind it is treated as a body of water with a surface:
- * d is the distance in px from that surface, positive under water. Everything outside is left
- * transparent, so the white page shows through. Each transition only moves the surface.
- */
-export const waterFrag = /* glsl */ `
+const sky = /* glsl */ `
 precision highp float;
 varying vec2 vUv;
-uniform sampler2D tScene, tText;
-uniform vec2 uRes, uHole;
-uniform vec4 uFrame;   // x, y, w, h of the reel in px
-uniform vec3 uRipples[8]; // x, y in px, age in seconds
+uniform sampler2D tScene;
+uniform vec2 uRes;
 uniform vec3 uSkyTop, uSkyBottom;
-uniform float uTime, uDrain, uHasText, uWell, uLevel, uFrameWobble, uFrameOn, uChop, uGlow, uUnit, uFloor, uSurge, uWet;
+uniform float uTime;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float grain(vec2 px) { return (hash(px + fract(uTime)) - .5) * .035; }
+vec3 backdrop(vec2 uv, vec4 scene) {
+  float y = clamp(1. - uv.y, 0., 1.);
+  vec3 sky = mix(uSkyTop, uSkyBottom, y * y * (3. - 2. * y));
+  return sky * (1. - scene.a) + scene.rgb;
+}
+`
+
+// The particles still move at rest, but no pixel needs refraction or an edge.
+export const calmFrag = /* glsl */ `
+${sky}
+void main() {
+  vec2 px = vec2(vUv.x, 1. - vUv.y) * uRes;
+  gl_FragColor = vec4(backdrop(vUv, texture2D(tScene, vUv)) + grain(px), 1.);
+}
+`
+
+/** Full-screen ripples and the drain share a pass. Only the bounded version
+ * needs the distance to the water's edge, refraction and caustics. */
+export const waterFrag = /* glsl */ `
+${sky}
+uniform sampler2D tText;
+uniform vec2 uHole;
+uniform vec4 uFrame;   // x, y, w, h of the reel in px
+uniform vec3 uRipples[8]; // x, y in px, age in seconds
+uniform float uDrain, uHasText, uWell, uLevel, uFrameWobble, uFrameOn, uChop, uGlow, uUnit, uFloor, uSurge, uWet;
+
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * f * (f * (f * 6. - 15.) + 10.);
@@ -165,15 +185,19 @@ float surface(vec2 p) {
 
 void main() {
   vec2 px = vec2(vUv.x, 1. - vUv.y) * uRes; // px from the top left, like the DOM
-  float d = surface(px);
+  vec2 at = px;
+  #ifdef WATER_EDGE
+  float d = surface(px); // signed distance in CSS pixels, positive underwater
+  // Neighboring fragments already computed the surface. Convert their
+  // differences back to CSS pixels before any fragments exit the shader.
+  vec2 n = vec2(dFdx(d), dFdy(d)) / vec2(dFdx(px.x), dFdy(px.y));
   if (d < -40.) { gl_FragColor = vec4(0.); return; }
 
   float restless = clamp(uFrameOn > 0. ? uFrameWobble / 14. : 1., 0., 1.);
-  vec2 n = vec2(0.);
-  if (d < 92. * uUnit && restless > 0.) n = vec2(surface(px + vec2(2., 0.)) - d, surface(px + vec2(0., 2.)) - d) / 2.;
+  if (d >= 92. * uUnit || restless == 0.) n = vec2(0.);
   float lens = smoothstep(90. * uUnit, 0., d) * restless;
-
-  vec2 at = px - n * lens * lens * 70. * uUnit;
+  at -= n * lens * lens * 70. * uUnit;
+  #endif
 
   // Rings from the pointer and from entering the site
   float crest = 0.;
@@ -209,16 +233,16 @@ void main() {
   if (uFrameOn > 0.) suv = .5 + (at - uFrame.xy - uFrame.zw * .5) / uRes / max(uFrame.z / uRes.x, uFrame.w / uRes.y);
   suv.y = 1. - suv.y;
 
-  float y = clamp(1. - suv.y, 0., 1.);
-  vec3 col = mix(uSkyTop, uSkyBottom, y * y * (3. - 2. * y));
+  vec4 scene = texture2D(tScene, suv);
+  #ifdef WATER_EDGE
   // Slight color split where the water bends, as glass does
   vec2 split = n * lens * .004;
-  vec4 scene = texture2D(tScene, suv);
   if (lens > .01) {
     scene.r = texture2D(tScene, suv + split).r;
     scene.b = texture2D(tScene, suv - split).b;
   }
-  col = col * (1. - scene.a) + scene.rgb;
+  #endif
+  vec3 col = backdrop(suv, scene);
 
   float glow = uGlow * exp(-length(px - uHole) / uRes.y * mix(9., 2.6, uGlow));
   col += glow * vec3(.93, .96, 1.);
@@ -234,7 +258,8 @@ void main() {
     }
   }
 
-  col += crest * vec3(.8, .9, 1.);
+  col += crest * vec3(.8, .9, 1.) + grain(px);
+  #ifdef WATER_EDGE
   // The surface itself: a bright meniscus, and light falling a little way in
   col += restless * (exp(-abs(d - 2.5) / 1.6) * .75 + exp(-max(d, 0.) / (46. * uUnit)) * .16) * (.55 + .45 * -n.y) * vec3(.82, .92, 1.);
   // Caustics just under the waterline
@@ -243,11 +268,12 @@ void main() {
     float web = 1. - abs(flow(px / (150. * uUnit) + vec2(uTime * .3, 0.)) + noise(px / (90. * uUnit) - uTime * .25) * .5);
     col += under * pow(max(web, 0.), 7.) * .16 * vec3(.7, .88, 1.);
   }
-  col += (hash(px + fract(uTime)) - .5) * .035;
-
   float a = smoothstep(-.8, .8, d);
   // A thin shade where the water lies on the page
   float shade = d < 0. ? exp(d / 9.) * .16 * restless : 0.;
   gl_FragColor = vec4(clamp(col, 0., 1.) * a, a + (1. - a) * shade);
+  #else
+  gl_FragColor = vec4(col, 1.);
+  #endif
 }
 `
