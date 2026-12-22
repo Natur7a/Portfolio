@@ -66,7 +66,6 @@ export class SkyScene {
     }
     this.buildOrbits(small ? 2200 : 4600, small ? 12 : 16, small ? 5000 : 12000)
     this.buildGalaxy(small ? 10000 : 24000)
-    this.buildPlanes()
 
     const quad = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
@@ -181,19 +180,16 @@ export class SkyScene {
     this.orbitUniforms.uDpr.value = this.galaxyUniforms.uDpr.value = dpr
   }
 
-  /** Uploads pictures and compiles shaders up front, one per idle moment, so nothing stalls mid-scroll */
+  /** Only fetch the gallery when the intro is in view. Spread uploads over separate frames. */
   warm() {
+    this.buildPlanes()
     const jobs = [
       () => this.renderer.compile(this.galaxyScene, this.camera),
-      () => {
-        this.renderer.setRenderTarget(this.target)
-        this.renderer.render(this.galaxyScene, this.camera)
-        this.renderer.setRenderTarget(null)
-      },
       ...this.meshes.map((mesh) => async () => {
         const map = mesh.material.uniforms.tMap.value as THREE.Texture
         const image = map.image as HTMLImageElement | undefined
-        if (image) await image.decode().catch(() => {})
+        if (!image) return
+        await image.decode().catch(() => {})
         if (!this.gone && !this.renderer.getContext().isContextLost()) this.renderer.initTexture(map)
       }),
     ]

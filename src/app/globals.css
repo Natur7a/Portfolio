@@ -791,6 +791,11 @@ html[data-gate="leaving"] .gate .emblem {
   animation: arrive 1.9s var(--water) both;
 }
 
+.case[data-receding] .case-frame,
+.case[data-receding] .case-frame > * {
+  animation-play-state: paused;
+}
+
 @keyframes fill {
   from {
     mask-position:

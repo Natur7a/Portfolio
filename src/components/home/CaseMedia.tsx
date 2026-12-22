@@ -10,13 +10,19 @@ export default function CaseMedia({ frames, background, color }: Props) {
   const [{ now, before }, setFrame] = useState({ now: 0, before: -1 })
 
   useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
-    let visible = false
-    const observer = new IntersectionObserver(([entry]) => (visible = entry.isIntersecting), { threshold: 0.4 })
-    if (ref.current) observer.observe(ref.current)
-    const timer = setInterval(() => {
-      if (visible) setFrame(({ now }) => ({ now: (now + 1) % frames.length, before: now }))
-    }, 2800)
+    const panel = ref.current
+    if (!panel || matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    let timer: number | undefined
+    const advance = () => {
+      // Sticky panels can still intersect the viewport under another card.
+      if (document.hidden || panel.closest("[data-receding]")) return
+      setFrame(({ now }) => ({ now: (now + 1) % frames.length, before: now }))
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      clearInterval(timer)
+      if (entry.intersectionRatio >= 0.4) timer = window.setInterval(advance, 2800)
+    }, { threshold: 0.4 })
+    observer.observe(panel)
     return () => {
       observer.disconnect()
       clearInterval(timer)

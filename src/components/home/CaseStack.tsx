@@ -2,32 +2,57 @@
 
 import { useEffect, useRef } from "react"
 
-/** Cards pile up while scrolling. A covered card sinks back and goes out of focus. */
+/** A covered card recedes and fades as the next one takes its place. */
 export default function CaseStack({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLOListElement>(null)
 
   useEffect(() => {
     const list = ref.current
-    if (!list || matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    if (!list) return
+    const cards = Array.from(list.querySelectorAll<HTMLElement>(":scope > li"))
+    if (cards.length < 2) return
+    const layers = cards.slice(0, -1).map((card) => ({
+      inner: card.firstElementChild as HTMLElement,
+      depth: 0,
+    }))
     let frame = 0
     const update = () => {
       frame = 0
-      const cards = [...list.children] as HTMLElement[]
-      const tops = cards.map((card) => card.getBoundingClientRect().top)
-      cards.forEach((card, i) => {
-        const inner = card.firstElementChild as HTMLElement
-        const next = tops[i + 1]
-        const covered = next === undefined ? 0 : Math.min(1, Math.max(0, 1 - (next - tops[i]) / card.offsetHeight))
-        inner.style.transform = covered ? `translateY(${-covered * 22}px) scale(${1 - covered * 0.075})` : ""
-        inner.style.filter = covered > 0.02 && covered < 1 ? `blur(${(covered * 7).toFixed(1)}px)` : ""
-        inner.style.visibility = covered === 1 ? "hidden" : ""
+      // Read every sticky position before writing any styles. CSS disables
+      // stacking on short screens and when reduced motion is requested.
+      const style = getComputedStyle(cards[0])
+      const pin = parseFloat(style.top)
+      const boxes = style.position === "sticky" ? cards.map((card) => card.getBoundingClientRect()) : []
+      layers.forEach((layer, i) => {
+        const box = boxes[i]
+        // Keep earlier cards tucked away when the whole stack scrolls out.
+        // Round away the fractional pixel left by a jump to an anchor.
+        const gap = box ? boxes[i + 1].top - Math.max(pin, box.top) : 0
+        const depth = !box || gap >= box.height - 1 ? 0 : gap <= 1 ? 1 : 1 - gap / box.height
+        if (layer.depth === depth) return
+        const { inner } = layer
+        layer.depth = depth
+        inner.toggleAttribute("data-receding", depth > 0.12)
+        inner.style.transform = depth ? `translate3d(0,${-depth * 22}px,0) scale(${1 - depth * 0.075})` : ""
+        inner.style.opacity = depth ? String(1 - depth ** 2) : ""
+        inner.style.visibility = depth === 1 ? "hidden" : ""
       })
     }
-    const onScroll = () => (frame ||= requestAnimationFrame(update))
-    addEventListener("scroll", onScroll, { passive: true })
+    const schedule = () => (frame ||= requestAnimationFrame(update))
+    const resize = new ResizeObserver(schedule)
+    cards.forEach((card) => resize.observe(card))
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        addEventListener("scroll", schedule, { passive: true })
+        schedule()
+      } else removeEventListener("scroll", schedule)
+    })
+    observer.observe(list)
     update()
     return () => {
-      removeEventListener("scroll", onScroll)
+      observer.disconnect()
+      resize.disconnect()
+      removeEventListener("scroll", schedule)
       cancelAnimationFrame(frame)
     }
   }, [])

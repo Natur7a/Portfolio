@@ -77,6 +77,8 @@ export default function Sky() {
     let height = 0
     let dpr = 1
     let quality = 1
+    let needsDraw = true
+    let galleryReady = false
     let slow = 0
     let lastFrame = 0
     let drawnAs = ""
@@ -109,6 +111,7 @@ export default function Sky() {
     }
 
     const measure = () => {
+      needsDraw = true
       width = root.clientWidth
       height = stage.offsetHeight
       // The water is soft, so it never needs more than this. Slower machines get less, see below.
@@ -142,7 +145,13 @@ export default function Sky() {
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick)
       lenis?.raf(now)
-      if (!scene || contextLost) return
+      if (!scene || contextLost || document.hidden) return
+      // Keep the scroll controller alive, but leave the canvas alone behind
+      // the entrance and while reading a stationary, unanimated section.
+      const y = scrollY
+      const resting = y === lastScroll && speed < 0.5 && (still || canvas.style.visibility === "hidden")
+      if (!needsDraw && (root.dataset.gate === "open" || resting)) return
+      needsDraw = false
       const water = scene.water
       // When frames keep arriving late, render fewer pixels. Text on the page stays sharp either way.
       const wait = now - lastFrame
@@ -153,7 +162,6 @@ export default function Sky() {
         slow = 0
         measure()
       }
-      const y = scrollY
       speed = mix(speed, Math.min(Math.abs(y - lastScroll), 160), 0.08)
       lastScroll = y
       const time = still ? 30 : (now - born) / 1000 + 30
@@ -164,6 +172,16 @@ export default function Sky() {
       const deepBox = deep.getBoundingClientRect()
       const riverBox = river.getBoundingClientRect()
       const vh = clamp(-intro.getBoundingClientRect().top / height, 0, 99)
+      // The settled gallery ends above the bottom of its sticky container.
+      // A direct jump to Projects should not draw a full-screen galaxy for
+      // the remaining strip of white space.
+      const settle = still ? 0 : between(4.05, 4.8, vh)
+      const bottom = (width < 760 ? height * 0.3 : height * 0.14) * settle
+      const inIntro = stageTop + height > Math.max(0, bottom - 20)
+      if (inIntro && !still && !galleryReady) {
+        scene.warm()
+        galleryReady = true
+      }
 
       water.uTime.value = time % 1000
       water.uDrain.value = 0
@@ -184,10 +202,10 @@ export default function Sky() {
       }
 
       let show: "orbit" | "galaxy" | null = null
-      const reel = String(vh > 3 && stageTop > -height)
+      const reel = String(vh > 3 && inIntro)
       if (stage.dataset.reel !== reel) stage.dataset.reel = reel
 
-      if (stageTop > -height && (still || vh < 2.42)) {
+      if (inIntro && (still || vh < 2.42)) {
         // The headline goes down the drain, the hole deepens, and light wells up through it
         show = "orbit"
         const drain = still ? 0 : between(0.02, 1.35, vh)
@@ -216,19 +234,17 @@ export default function Sky() {
         water.uSkyTop.value.set(0, 0, 0)
         water.uSkyBottom.value.set(0.235, 0.29, 0.355)
         tone(water.uWell.value > height * 0.42 || stageTop < -height * 0.9 ? "light" : "dark")
-      } else if (stageTop > -height) {
+      } else if (inIntro) {
         // A drop of ink opens on the white, holds the galaxy, then settles into a card
         show = "galaxy"
         showHeadline(false)
         stage.style.setProperty("--intro-rest", "0")
         const opened = between(2.42, 3.25, vh)
-        const settle = between(4.05, 4.8, vh)
         scene.galaxy(clamp((vh - 2.45) / 2.5), time)
         water.uInk.value = opened < 1 ? Math.pow(opened, 1.8) * span : 1e4
         water.uInkAt.value.set(width / 2, height / 2)
         const side = (width < 760 ? 12 : 28) * settle
         const top = (width < 760 ? 60 : 76) * settle
-        const bottom = (width < 760 ? height * 0.3 : height * 0.14) * settle
         if (settle > 0) {
           water.uFrameOn.value = 1
           water.uFrame.value.set(side, stageTop + top, width - side * 2, height - top - bottom)
@@ -279,7 +295,7 @@ export default function Sky() {
       const inField = vh < 0.5 || show === "galaxy" || deepBox.bottom < height * 0.85
       setSoundScene(inField ? "field" : show ? "water" : "quiet", still ? 0 : speed)
       canvas.style.visibility = show ? "visible" : "hidden"
-      if (show && !document.hidden) scene.render(show)
+      if (show) scene.render(show)
     }
 
     import("./scene").then(async (module) => {
@@ -295,7 +311,6 @@ export default function Sky() {
       if (cancelled) return
       if (!contextLost) root.classList.add("gl")
       measure()
-      scene.warm()
     })
 
     const observer = new ResizeObserver(measure)

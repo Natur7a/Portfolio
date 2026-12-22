@@ -31,9 +31,10 @@ Then open http://localhost:3000.
 One fixed canvas sits behind the home page. `src/components/sky/Sky.tsx` reads the scroll position and decides what the water does. The last shader in `src/components/sky/shaders.ts` treats the scene as a body of water: `surface()` gives the distance to its edge, and each transition only moves that edge.
 
 - The headline is redrawn into the canvas (`headline.ts`), so it can ripple and go down the drain.
-- `Sky.tsx` lowers the canvas resolution when frames arrive late.
-- `src/components/PageFlow.tsx` draws the wave between pages.
-- With reduced motion on, the scene stands still. Without WebGL, the dark sections use plain gradients.
+- `Sky.tsx` lowers the canvas resolution when frames arrive late. It waits to load the gallery images until the intro is visible, so a direct visit to Projects can skip them.
+- `src/components/home/CaseStack.tsx` scales and fades cards as they overlap. Covered slideshows pause. Short screens and reduced motion use a regular list.
+- `src/components/PageFlow.tsx` draws the wave between pages. Each half takes 460 ms, with the route change in between.
+- With reduced motion on, the scene stands still and navigation skips the wave. If WebGL drops out, the headline, flat emblem and gradient backgrounds remain visible until graphics recover.
 
 ## Sound
 
