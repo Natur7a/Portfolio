@@ -246,6 +246,10 @@ export default function Sky() {
           water.uFrameWobble.value = 60 * Math.sin(Math.PI * Math.min(settle * 1.02, 1)) + speed * 0.16
         }
         stage.style.setProperty("--reel", String(reveal))
+        stage.style.setProperty("--photo", String(between(0.4, 0.5, progress)))
+        stage.style.setProperty("--expand", String(between(0.47, 0.68, progress)))
+        stage.style.setProperty("--widgets", String(between(0.6, 0.72, progress)))
+        stage.style.setProperty("--launcher", String(between(0.68, 0.8, progress)))
         stage.style.setProperty("--reel-lift", `${bottom}px`)
         tone(settle > 0.6 || stageTop < -height * 0.9 ? "light" : "dark")
       } else if (riverBox.top < height * 1.15 && riverBox.bottom > -height * 0.15) {

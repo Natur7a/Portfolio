@@ -2530,3 +2530,77 @@ details[open]::details-content {
 .dark-section {
   scroll-margin-top: 66px;
 }
+/* The photo and its desktop share a frame throughout the scroll. */
+.demo-space {
+  position: absolute;
+  inset: 84px 6% calc(80px + var(--reel-lift, 0px));
+  display: grid;
+  place-items: center;
+  container-type: size;
+  pointer-events: none;
+  opacity: var(--photo, 0);
+}
+
+.kome-demo {
+  width: min(100cqw, 166cqh, 980px);
+  aspect-ratio: 16 / 9;
+  container-type: inline-size;
+  position: relative;
+  overflow: hidden;
+  background: #302732 url(/looks/kome-dusk.webp) center / cover;
+  border-radius: 1.6%;
+  box-shadow: 0 0 0 1px #ffffff50, 0 24px 70px #0006;
+  transform: scale(calc(.32 + .68 * var(--expand, 0))) rotate(calc(-7deg * (1 - var(--expand, 0))));
+  color: #fff4e4;
+  font-family: system-ui, sans-serif;
+}
+
+.demo-bar, .demo-launcher {
+  background: #241d29da;
+  font-size: 1.55cqw;
+  padding: .75cqw 1.6cqw;
+  display: flex;
+  justify-content: space-between;
+}
+
+.demo-bar, .demo-clock {
+  opacity: var(--widgets, 0);
+  transform: translateY(calc(-3cqw * (1 - var(--widgets, 0))));
+}
+
+.demo-clock {
+  position: absolute;
+  inset: 46% 0 auto;
+  text-align: center;
+  font: 8cqw/1 Georgia, serif;
+  text-shadow: 0 2px 10px #20141e99;
+}
+
+.demo-clock small {
+  display: block;
+  font: 1.7cqw/2 system-ui, sans-serif;
+}
+
+.demo-launcher {
+  position: absolute;
+  left: 50%;
+  bottom: 3cqw;
+  width: 33cqw;
+  padding: 1.2cqw 2cqw;
+  border: 1px solid #ffd9bb40;
+  border-radius: 1.5cqw;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 3.2cqw;
+  opacity: var(--launcher, 0);
+  transform: translate(-50%, calc(6cqw * (1 - var(--launcher, 0))));
+}
+
+.demo-launcher div {
+  width: 100%;
+  background: #ffe2cc20;
+  border-radius: 2cqw;
+  font-size: 1.5cqw;
+  padding: .55cqw 1cqw;
+  margin-bottom: .6cqw;
+}

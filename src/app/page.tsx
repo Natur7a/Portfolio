@@ -31,6 +31,16 @@ export default function Home() {
               I&apos;m Moses Handoyo. I used to build school systems in .NET. Now I&apos;m building Kome, a Windows app named after the
               Japanese word for rice.
             </p>
+            <div className="demo-space" aria-hidden="true">
+              <div className="kome-demo">
+                <div className="demo-bar"><span>米　 Desktop　 ① ② ③</span><span>Wi-Fi　 86%　 18:42</span></div>
+                <div className="demo-clock">18:42<small>Friday, 12 June</small></div>
+                <div className="demo-launcher">
+                  <div>⌕　Kome Search</div>
+                  <span>📁</span><span>🌐</span><span>🎧</span><span>📷</span><span>⚙</span>
+                </div>
+              </div>
+            </div>
             <Link href="/Projects/kome" className="reel-button mono">
               <span aria-hidden="true">▷</span> See Kome
             </Link>

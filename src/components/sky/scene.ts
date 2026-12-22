@@ -236,7 +236,8 @@ export class SkyScene {
       mesh.rotation.set(Math.sin(angle * 1.3) * calm * 1.1, Math.cos(angle) * (0.25 + calm * 1.5), Math.sin(angle) * calm * 1.2 + 0.08)
       const size = 1.25 * narrow
       mesh.scale.set(size * mesh.userData.aspect, size, size)
-      mesh.material.uniforms.uAlpha.value = blend * Math.min(1, life * 7) * Math.min(1, (1 - life) * 9) * Math.min(1, progress * 5)
+      const fade = Math.max(0, 1 - progress * 1.8)
+      mesh.material.uniforms.uAlpha.value = blend * fade * Math.min(1, life * 7) * Math.min(1, (1 - life) * 9) * Math.min(1, progress * 5)
       mesh.material.uniforms.uBend.value = calm * 0.8
       mesh.renderOrder = life
     })
