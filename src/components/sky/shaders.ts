@@ -64,10 +64,11 @@ void main() {
 
 export const pointFrag = /* glsl */ `
 uniform float uOpacity;
+uniform vec3 uTint;
 varying float vAlpha;
 void main() {
   float d = length(gl_PointCoord - .5);
-  gl_FragColor = vec4(vec3(.92, .95, 1.) * vAlpha * uOpacity * smoothstep(.5, .2, d), 1.);
+  gl_FragColor = vec4(uTint * vAlpha * uOpacity * smoothstep(.5, .2, d), 1.);
 }
 `
 
@@ -134,6 +135,7 @@ ${sky}
 uniform sampler2D tText;
 uniform vec2 uHole;
 uniform vec4 uFrame;   // x, y, w, h of the reel in px
+uniform vec3 uGlowTint;
 uniform vec3 uRipples[8]; // x, y in px, age in seconds
 uniform float uDrain, uHasText, uWell, uLevel, uFrameWobble, uFrameOn, uChop, uGlow, uUnit, uFloor, uSurge, uWet;
 
@@ -224,7 +226,7 @@ void main() {
   float c = cos(-turn), s = sin(-turn);
   vec2 drained = uHole + mat2(c, s, -s, c) * q * (r + pull) / max(r, .001) * uRes.y;
   // Between dark sections the whole body of water heaves and turns
-  float eddy = turn * .12 + uSurge * .9 * exp(-r * 1.3);
+  float eddy = uSurge * .9 * exp(-r * 1.3);
   vec2 heave = vec2(0.);
   if (uSurge > .002) heave = vec2(noise(px / (420. * uUnit) + uTime * .2), noise(px / (420. * uUnit) + 7. - uTime * .2)) * uSurge * 80. * uUnit;
   vec2 stir = uHole + mat2(cos(eddy), -sin(eddy), sin(eddy), cos(eddy)) * q * uRes.y * (1. - uSurge * .16) + heave;
@@ -245,7 +247,7 @@ void main() {
   vec3 col = backdrop(suv, scene);
 
   float glow = uGlow * exp(-length(px - uHole) / uRes.y * mix(9., 2.6, uGlow));
-  col += glow * vec3(.93, .96, 1.);
+  col += glow * uGlowTint;
 
   if (uHasText > 0.) {
     vec2 tuv = drained / uRes;

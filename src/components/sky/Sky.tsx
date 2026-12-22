@@ -25,9 +25,7 @@ const mixView = (a: View, b: View, t: number): View => ({
   rim: mix(a.rim, b.rim, t),
 })
 
-const wide = {
-  rest: { eye: [-1.5, 2.3, 7.6], look: [-2.3, 0.72, 0], roll: 0.13, depth: 0.42, trail: 1, opacity: 0.5, rim: 0.35 },
-  funnel: { eye: [0, 3.3, 6.2], look: [0, -0.5, 0], roll: 0.05, depth: 2.7, trail: 1.25, opacity: 0.9, rim: 1 },
+const views = {
   river: { eye: [0, 1.1, 6.4], look: [0.6, -0.4, 0], roll: -0.1, depth: 0.2, trail: 2, opacity: 0.5, rim: 0 },
   end: { eye: [0, 5.6, 4.2], look: [0, -1, 0], roll: -0.2, depth: 3, trail: 2.2, opacity: 0.9, rim: 1 },
 } satisfies Record<string, View>
@@ -40,12 +38,6 @@ const stands: View[] = [
   { eye: [0, -1.9, 7], look: [0, 1.5, 0], roll: 0.2, depth: -0.7, trail: 1.7, opacity: 0.34, rim: 0 },
   { eye: [0, 7.4, 4.6], look: [0, 0, 0.4], roll: -0.35, depth: 1.4, trail: 2.4, opacity: 0.4, rim: 0.15 },
 ]
-
-const tall: typeof wide = {
-  ...wide,
-  rest: { ...wide.rest, eye: [-0.4, 3.4, 9], look: [-0.5, 0.4, 0] },
-  funnel: { ...wide.funnel, eye: [0, 4, 8.5] },
-}
 
 /**
  * The fixed canvas behind the home page, and the one place that decides what it shows.
@@ -169,7 +161,6 @@ export default function Sky() {
       speed = mix(speed, Math.min(Math.abs(y - lastScroll), 160), 0.08)
       lastScroll = y
       const time = still ? 30 : (now - born) / 1000 + 30
-      const views = width < height ? tall : wide
       const span = Math.hypot(width, height) * 1.15
 
       const stageTop = stage.getBoundingClientRect().top
@@ -203,14 +194,14 @@ export default function Sky() {
       water.uWet.value = ripples.some((r) => now - r.at < 3000) ? 1 : 0
       ripples.forEach((r, i) => water.uRipples.value[i].set(r.x, r.y, ((now - r.at) / 1000) * (r.big ? -1 : 1)))
 
-      let show: "orbit" | "blend" | "galaxy" | null = null
+      let show: "field" | "blend" | "galaxy" | "orbit" | null = null
       const reveal = between(0.43, 0.53, progress)
       const reel = String(reveal > 0 && inIntro)
       if (stage.dataset.reel !== reel) stage.dataset.reel = reel
 
       if (inIntro) {
         const blend = between(0.29, 0.45, progress)
-        show = blend === 0 ? "orbit" : blend === 1 ? "galaxy" : "blend"
+        show = blend === 0 ? "field" : blend === 1 ? "galaxy" : "blend"
         const drain = between(0.005, 0.35, progress)
         // While anything moves the water, the headline is part of it. At rest it is plain text again.
         const wet = !still && (drain > 0 || now < wetUntil) && root.dataset.gate !== "open"
@@ -226,15 +217,15 @@ export default function Sky() {
         water.uDrain.value = drain * (1 - blend)
         headline.style.opacity = wet ? "0" : ""
         if (blend < 1) {
-          const view = mixView(views.rest, views.funnel, between(0.03, 0.34, progress))
-          view.opacity *= 1 - blend
-          scene.aim(view, time + progress * 22)
+          // Lift over the farmer and fly across the rice into the sun, which opens into the galaxy
+          scene.field(clamp((progress - 0.005) / 0.42), time, 1 - blend)
         }
         if (blend > 0) {
           scene.galaxy(clamp((progress - 0.29) / 0.71), time, blend)
           const hole = water.uHole.value
           hole.set(mix(hole.x, width / 2, blend), mix(hole.y, height / 2, blend))
         }
+        water.uGlowTint.value.set(1, 0.8, 0.52)
         water.uGlow.value = 0.52 * Math.sin(Math.PI * blend)
         water.uSkyTop.value.set(0.015 * blend, 0.018 * blend, 0.022 * blend)
         water.uSkyBottom.value.set(mix(0.235, 0.13, blend), mix(0.29, 0.17, blend), mix(0.355, 0.205, blend))
@@ -264,7 +255,7 @@ export default function Sky() {
         show = "orbit"
         const passed = clamp((height - riverBox.top) / (height + riverBox.height))
         const side = mix(-2.4, 2.4, passed)
-        scene.aim({ ...wide.river, eye: [side, 1.1, 6.4], look: [side * 0.3, -0.4, 0], roll: mix(-0.16, 0.12, passed) }, time + passed * 14)
+        scene.aim({ ...views.river, eye: [side, 1.1, 6.4], look: [side * 0.3, -0.4, 0], roll: mix(-0.16, 0.12, passed) }, time + passed * 14)
         water.uLevel.value = riverBox.top
         water.uFloor.value = riverBox.bottom
         water.uSurge.value = speed / 130
@@ -288,6 +279,7 @@ export default function Sky() {
         water.uSurge.value = still ? 0 : Math.min(surge, 1) * (1 - falling)
         scene.aim(mixView({ ...here, trail: here.trail + surge * 1.6 }, views.end, falling), time + travel * 26 + falling * 6)
         water.uLevel.value = deepBox.top
+        water.uGlowTint.value.set(0.93, 0.96, 1)
         water.uGlow.value = between(1.7, 0.6, left)
         water.uWell.value = still ? 0 : Math.pow(between(1.25, 0.2, left), 2.2) * span
         water.uSkyTop.value.set(0, 0, 0.004)

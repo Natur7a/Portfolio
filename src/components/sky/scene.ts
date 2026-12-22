@@ -2,15 +2,8 @@ import * as THREE from "three"
 import {
   calmFrag, galaxyVert, planeFrag, planeVert, pointFrag, speckVert, trailFrag, trailVert, waterFrag, waterVert,
 } from "./shaders"
-
-function randomFrom(seed: number) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
+import { RiceField } from "./field"
+import { additive, randomFrom } from "./light"
 
 const planes = [
   { src: "/projects/kome-desktop.webp", aspect: 1.6 },
@@ -24,13 +17,14 @@ const planes = [
   { src: "/projects/kome-tiling.webp", aspect: 1.78 },
 ]
 
-/** Where the camera stands and how the water behaves, blended by the director in sky.tsx */
+/** Where the camera stands and how the water behaves, blended by the director in Sky.tsx */
 export type View = { eye: [number, number, number]; look: [number, number, number]; roll: number; depth: number; trail: number; opacity: number; rim: number }
 
 export class SkyScene {
   readonly water: Record<string, THREE.IUniform>
   private renderer: THREE.WebGLRenderer
   private target: THREE.WebGLRenderTarget
+  private rice: RiceField
   private orbitScene = new THREE.Scene()
   private galaxyScene = new THREE.Scene()
   private screen = new THREE.Scene()
@@ -43,8 +37,9 @@ export class SkyScene {
   private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private orbitUniforms = {
     uTime: { value: 0 }, uDepth: { value: 0.3 }, uTrail: { value: 1 }, uRim: { value: 1 }, uOpacity: { value: 1 }, uDpr: { value: 1 },
+    uTint: { value: new THREE.Vector3(0.92, 0.95, 1) },
   }
-  private galaxyUniforms = { uTime: { value: 0 }, uGrow: { value: 1 }, uOpacity: { value: 1 }, uDpr: { value: 1 } }
+  private galaxyUniforms = { uTime: { value: 0 }, uGrow: { value: 1 }, uOpacity: { value: 1 }, uDpr: { value: 1 }, uTint: { value: new THREE.Vector3(0.92, 0.95, 1) } }
   private meshes: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = []
   private disposables: { dispose(): void }[] = []
   private generation = 0
@@ -67,8 +62,10 @@ export class SkyScene {
       uRipples: { value: Array.from({ length: 8 }, () => new THREE.Vector3(0, 0, 99)) },
       uSkyTop: { value: new THREE.Vector3() }, uSkyBottom: { value: new THREE.Vector3() },
       uTime: { value: 0 }, uDrain: { value: 0 }, uHasText: { value: 0 }, uWell: { value: 0 },
-      uLevel: { value: -1e4 }, uFrameWobble: { value: 0 }, uFrameOn: { value: 0 }, uChop: { value: 1 }, uFloor: { value: 1e4 }, uSurge: { value: 0 }, uWet: { value: 0 }, uGlow: { value: 0 }, uUnit: { value: 1 },
+      uLevel: { value: -1e4 }, uFrameWobble: { value: 0 }, uFrameOn: { value: 0 }, uChop: { value: 1 }, uFloor: { value: 1e4 }, uSurge: { value: 0 }, uWet: { value: 0 }, uGlow: { value: 0 }, uGlowTint: { value: new THREE.Vector3(0.93, 0.96, 1) }, uUnit: { value: 1 },
     }
+    this.rice = new RiceField(small)
+    this.disposables.push(...this.rice.disposables)
     this.buildOrbits(small ? 2200 : 4600, small ? 12 : 16, small ? 5000 : 12000)
     this.galaxyCamera.position.z = 8
     this.buildGalaxy(small ? 10000 : 24000)
@@ -87,12 +84,7 @@ export class SkyScene {
   }
 
   private additive(vertexShader: string, fragmentShader: string, uniforms: Record<string, THREE.IUniform>) {
-    const material = new THREE.ShaderMaterial({
-      vertexShader, fragmentShader, uniforms, transparent: true, depthTest: false, depthWrite: false,
-      // Light adds up, and leaves the alpha alone so the sky gradient stays underneath
-      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
-      blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-    })
+    const material = additive(vertexShader, fragmentShader, uniforms)
     this.disposables.push(material)
     return material
   }
@@ -186,6 +178,7 @@ export class SkyScene {
       camera.aspect = width / height
       camera.updateProjectionMatrix()
     }
+    this.rice.resize(width, height, dpr)
     this.water.uRes.value.set(width, height)
     this.water.uUnit.value = Math.max(0.62, Math.min(1.4, width / 1440))
     this.orbitUniforms.uDpr.value = this.galaxyUniforms.uDpr.value = dpr
@@ -237,10 +230,18 @@ export class SkyScene {
     this.water.uHole.value.set((p.x * 0.5 + 0.5) * this.width, (0.5 - p.y * 0.5) * this.height)
   }
 
+  /** The rice field, from the farmer (0) to the sun (1). The headline drains toward the sun. */
+  field(travel: number, time: number, opacity: number) {
+    const p = this.rice.aim(travel, time, opacity)
+    this.water.uHole.value.set((p.x * 0.5 + 0.5) * this.width, (0.5 - p.y * 0.5) * this.height)
+  }
+
   galaxy(progress: number, time: number, blend: number) {
     this.galaxyUniforms.uTime.value = time
     this.galaxyUniforms.uGrow.value = 0.62 + progress * 1.15
     this.galaxyUniforms.uOpacity.value = 0.95 * blend
+    // Stars leave the sun warm and cool down as they spread
+    this.galaxyUniforms.uTint.value.set(1 - 0.08 * blend, 0.8 + 0.15 * blend, 0.55 + 0.45 * blend)
     const narrow = this.width < this.height ? 0.62 : 1
     const fade = blend * Math.max(0, 1 - progress * 1.8) * Math.min(1, progress * 5)
     this.meshes.forEach((mesh, i) => {
@@ -262,10 +263,11 @@ export class SkyScene {
     })
   }
 
-  render(which: "orbit" | "blend" | "galaxy", behindGate: boolean) {
+  render(which: "field" | "blend" | "galaxy" | "orbit", behindGate: boolean) {
     this.renderer.setRenderTarget(this.target)
-    if (which !== "galaxy") this.renderer.render(this.orbitScene, this.camera)
-    if (which !== "orbit") {
+    if (which === "orbit") this.renderer.render(this.orbitScene, this.camera)
+    if (which === "field" || which === "blend") this.renderer.render(this.rice.scene, this.rice.camera)
+    if (which === "blend" || which === "galaxy") {
       // Both particle systems add light to the same frame during the handoff.
       this.renderer.autoClear = which !== "blend"
       this.renderer.render(this.galaxyScene, this.galaxyCamera)

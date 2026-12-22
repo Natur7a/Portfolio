@@ -170,6 +170,13 @@ html:not(.gl) .deep {
   font-size: min(calc(var(--u) * 120), 9.4vw, 16svh);
 }
 
+/* The farmer and the sun fill the lower half of an upright screen */
+@media (orientation: portrait) {
+  .stage h1 {
+    top: 29%;
+  }
+}
+
 .stage h1 .line {
   display: flex;
   justify-content: center;
@@ -188,6 +195,8 @@ html:not(.gl) .deep {
   text-align: center;
   text-wrap: balance;
   opacity: var(--intro-rest, 1);
+  /* Keeps the note readable over the rice */
+  background: radial-gradient(closest-side, rgb(5 7 10 / 0.72), transparent);
 }
 
 .chip {
