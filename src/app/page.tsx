@@ -1,6 +1,55 @@
-import { redirect } from "next/navigation"
+import Link from "next/link"
+import Chip from "@/components/home/Chip"
+import Contact from "@/components/home/Contact"
+import Gate from "@/components/home/Gate"
+import Highlights from "@/components/home/Highlights"
+import Projects from "@/components/home/Projects"
+import Roles from "@/components/home/Roles"
+import SmallBuilds from "@/components/home/SmallBuilds"
+import { Education, Toolkit, Year } from "@/components/home/Study"
+import Lines from "@/components/ui/Lines"
+import Sky from "@/components/sky/Sky"
 
-export default function RootPage() {
-  // any visit to “/” will immediately redirect to “/explore”
-  redirect("/Explore")
+export default function Home() {
+  return (
+    <>
+      <Sky />
+      <Gate />
+      <main className="home">
+        <section id="top" className="intro" data-zone="intro">
+          <div className="stage" data-stage>
+            <h1 className="huge centered">
+              <span className="line">
+                I turn one <Chip kind="picture" />
+              </span>{" "}
+              <span className="line">picture into a</span>{" "}
+              <span className="line">
+                <Chip kind="desktop" /> whole desktop.
+              </span>
+            </h1>
+            <p className="mono intro-note">
+              I&apos;m Moses Handoyo. I used to build school systems in .NET. Now I&apos;m building Kome, a Windows app named after the
+              Japanese word for rice.
+            </p>
+            <Link href="/Projects/kome" className="reel-button mono">
+              <span aria-hidden="true">▷</span> See Kome
+            </Link>
+          </div>
+        </section>
+        <Projects />
+        <div className="river" data-zone="river">
+          <Lines className="big-text centered" lines={["Before Kome,", "I made slow things fast."]} />
+        </div>
+        <Highlights />
+        <div className="deep" data-zone="deep">
+          <Roles />
+          <SmallBuilds />
+          <Education />
+          <Year />
+          <Toolkit />
+        </div>
+        <Contact />
+      </main>
+    </>
+  )
 }

@@ -1,51 +1,36 @@
-# 🌐 Ses' Portfolio
+# Moses Handoyo's portfolio
 
-A modern and responsive **developer portfolio** built with **Next.js**, **Tailwind CSS**, and **Framer Motion** — showcasing projects, experience, and a bit of personality.  
-Designed to be minimal, smooth, and fast across all screen sizes.
+Built with Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4, three.js and Lenis. The layout takes after wellspin.design. The text, pictures and data come from the first version of this site.
 
----
+## Run it
 
-## 🚀 Features
-
-- ⚡ **Next.js 14 + App Router**
-- 🎨 **Tailwind CSS** for elegant and responsive styling
-- ✨ **Framer Motion** animations for smooth page transitions
-- 🌗 **Dark/Light mode** ready
-- 📱 **Fully responsive** — optimized for all screen sizes
-- 🧭 **Sidebar navigation** with adaptive layout
-- 💾 Easy to customize for your own use
-
----
-
-## 🧠 Tech Stack
-
-| Tech | Purpose |
-|------|----------|
-| [Next.js](https://nextjs.org/) | React framework for routing and SSR |
-| [Tailwind CSS](https://tailwindcss.com/) | Utility-first styling |
-| [Framer Motion](https://www.framer.com/motion/) | Page and element animations |
-| [TypeScript](https://www.typescriptlang.org/) | Type-safe development |
-| [Lucide Icons](https://lucide.dev/) | Clean, modern icons |
-
----
-
-## ⚙️ Setup
-
-### 1️⃣ Clone the repo
-git clone https://github.com/Natur7a/Portfolio.git
-cd portfolio
-
-2️⃣ Install dependencies
+```bash
 npm install
-# or
-yarn install
-
-3️⃣ Run development server
 npm run dev
+```
 
+Then open http://localhost:3000.
 
-Then open http://localhost:3000 to view it in your browser.
+## Where things are
 
-Made with patience, coffee, and late-night commits.
+| To change | Edit |
+|---|---|
+| Projects, smaller builds and the "My 2026" chart | `src/data/projects.ts` |
+| Jobs, skills and education | `src/data/work.ts` |
+| Research papers | `src/data/articles.tsx` |
+| Email, CV and social links | `src/data/site.ts` |
+| Each project's panel color | `src/data/panels.ts` |
+| Drawings for projects, and for smaller builds | `src/components/visuals.tsx`, `src/components/home/sketches.tsx` |
+| Colors, type and layout | `src/app/globals.css` |
+| Header links | `src/components/Nav.tsx` |
 
+`/llms.txt` is the whole site as plain text, made from the same data.
 
+## How the water works
+
+One fixed canvas sits behind the home page. `src/components/sky/Sky.tsx` reads the scroll position and decides what the water does. The last shader in `src/components/sky/shaders.ts` treats the scene as a body of water: `surface()` gives the distance to its edge, and each transition only moves that edge.
+
+- The headline is redrawn into the canvas (`headline.ts`), so it can ripple and go down the drain.
+- `Sky.tsx` lowers the canvas resolution when frames arrive late.
+- `src/components/PageFlow.tsx` draws the wave between pages.
+- With reduced motion on, the scene stands still. Without WebGL, the dark sections use plain gradients.

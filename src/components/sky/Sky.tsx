@@ -1,0 +1,294 @@
+"use client"
+
+import { useEffect, useRef } from "react"
+import Lenis from "lenis"
+import { drawHeadline } from "./headline"
+import { setSoundDepth } from "../sound"
+import type { SkyScene, View } from "./scene"
+
+const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x))
+/** 0 before a, 1 after b, eased in between */
+const between = (a: number, b: number, x: number) => {
+  const t = clamp((x - a) / (b - a))
+  return t * t * (3 - 2 * t)
+}
+const mix = (a: number, b: number, t: number) => a + (b - a) * t
+const mix3 = (a: [number, number, number], b: [number, number, number], t: number) =>
+  a.map((v, i) => mix(v, b[i], t)) as [number, number, number]
+const mixView = (a: View, b: View, t: number): View => ({
+  eye: mix3(a.eye, b.eye, t),
+  look: mix3(a.look, b.look, t),
+  roll: mix(a.roll, b.roll, t),
+  depth: mix(a.depth, b.depth, t),
+  trail: mix(a.trail, b.trail, t),
+  opacity: mix(a.opacity, b.opacity, t),
+  rim: mix(a.rim, b.rim, t),
+})
+
+const wide = {
+  rest: { eye: [-1.5, 2.3, 7.6], look: [-2.3, 0.72, 0], roll: 0.13, depth: 0.42, trail: 1, opacity: 0.5, rim: 0.35 },
+  funnel: { eye: [0, 3.3, 6.2], look: [0, -0.5, 0], roll: 0.05, depth: 2.7, trail: 1.25, opacity: 0.9, rim: 1 },
+  river: { eye: [0, 1.1, 6.4], look: [0.6, -0.4, 0], roll: -0.1, depth: 0.2, trail: 2, opacity: 0.5, rim: 0 },
+  end: { eye: [0, 5.6, 4.2], look: [0, -1, 0], roll: -0.2, depth: 3, trail: 2.2, opacity: 0.9, rim: 1 },
+} satisfies Record<string, View>
+
+/** One place to stand per dark section. Scrolling from one to the next flies the camera through the water. */
+const stands: View[] = [
+  { eye: [-3.6, 8.4, 3.4], look: [-3.4, 0, 0.9], roll: 0.1, depth: 0.3, trail: 2.4, opacity: 0.42, rim: 0 },
+  { eye: [1.6, 1.5, 7.2], look: [-1.8, 1.6, 0], roll: -0.42, depth: 0.5, trail: 1.5, opacity: 0.4, rim: 0 },
+  { eye: [3.4, 7.2, 3.8], look: [3.2, 0, 0.4], roll: 0.55, depth: 1.2, trail: 2.8, opacity: 0.42, rim: 0 },
+  { eye: [0, -1.9, 7], look: [0, 1.5, 0], roll: 0.2, depth: -0.7, trail: 1.7, opacity: 0.34, rim: 0 },
+  { eye: [0, 7.4, 4.6], look: [0, 0, 0.4], roll: -0.35, depth: 1.4, trail: 2.4, opacity: 0.4, rim: 0.15 },
+]
+
+const tall: typeof wide = {
+  ...wide,
+  rest: { ...wide.rest, eye: [-0.4, 3.4, 9], look: [-0.5, 0.4, 0] },
+  funnel: { ...wide.funnel, eye: [0, 4, 8.5] },
+}
+
+/**
+ * The fixed canvas behind the home page, and the one place that decides what it shows.
+ * Scroll position drives everything, so scrolling back plays every transition in reverse.
+ */
+export default function Sky() {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const root = document.documentElement
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches
+    const find = (name: string) => document.querySelector<HTMLElement>(`[data-zone="${name}"]`)
+    const intro = find("intro")
+    const stage = intro?.querySelector<HTMLElement>("[data-stage]")
+    const headline = intro?.querySelector<HTMLElement>("h1")
+    const deep = find("deep")
+    const river = find("river")
+    if (!intro || !stage || !headline || !deep || !river) return
+    const rooms = [...deep.querySelectorAll<HTMLElement>(":scope > section")]
+
+    let scene: SkyScene | null = null
+    let frame = 0
+    let cancelled = false
+    let width = 0
+    let height = 0
+    let dpr = 1
+    let quality = 1
+    let slow = 0
+    let lastFrame = 0
+    let drawnAs = ""
+    let wetUntil = 0
+    let lastScroll = scrollY
+    let speed = 0
+    const born = performance.now()
+    const ripples = Array.from({ length: 8 }, () => ({ x: 0, y: 0, at: -99, big: false }))
+    let nextRipple = 0
+
+    const lenis = still ? null : new Lenis({ lerp: 0.09, anchors: { offset: -66 }, wheelMultiplier: 0.95 })
+    if (root.dataset.gate === "open") lenis?.stop()
+
+    const drop = (x: number, y: number, big = false) => {
+      ripples[nextRipple++ % ripples.length] = { x, y, at: performance.now(), big }
+    }
+    let lastDrop = { x: 0, y: 0 }
+    const onPointer = (event: PointerEvent) => {
+      if (Math.hypot(event.clientX - lastDrop.x, event.clientY - lastDrop.y) < 90) return
+      lastDrop = { x: event.clientX, y: event.clientY }
+      drop(event.clientX, event.clientY)
+      wetUntil = performance.now() + 2600
+    }
+    const onEnter = () => {
+      lenis?.start()
+      drop(innerWidth / 2, innerHeight * 0.43, true)
+      wetUntil = performance.now() + 3200
+    }
+
+    const measure = () => {
+      width = root.clientWidth
+      height = stage.offsetHeight
+      // The water is soft, so it never needs more than this. Slower machines get less, see below.
+      dpr = Math.min(devicePixelRatio, 1.4) * quality
+      scene?.resize(width, height, dpr)
+      drawnAs = ""
+    }
+
+    const tone = (value: "dark" | "light") => {
+      if (root.dataset.tone !== value) root.dataset.tone = value
+    }
+
+    const tick = (now: number) => {
+      frame = requestAnimationFrame(tick)
+      lenis?.raf(now)
+      if (!scene) return
+      const water = scene.water
+      // When frames keep arriving late, render fewer pixels. Text on the page stays sharp either way.
+      const wait = now - lastFrame
+      lastFrame = now
+      if (canvas.style.visibility === "visible" && wait < 250) slow = clamp(slow + (wait > 21 ? 1 : -0.6), 0, 40)
+      if (slow === 40 && quality > 0.5) {
+        quality *= 0.82
+        slow = 0
+        measure()
+      }
+      const y = scrollY
+      speed = mix(speed, Math.min(Math.abs(y - lastScroll), 160), 0.08)
+      lastScroll = y
+      const time = still ? 30 : (now - born) / 1000 + 30
+      const views = width < height ? tall : wide
+      const span = Math.hypot(width, height) * 1.15
+
+      const stageTop = stage.getBoundingClientRect().top
+      const deepBox = deep.getBoundingClientRect()
+      const riverBox = river.getBoundingClientRect()
+      const vh = clamp(-intro.getBoundingClientRect().top / height, 0, 99)
+
+      water.uTime.value = time % 1000
+      water.uDrain.value = 0
+      water.uHasText.value = 0
+      water.uWell.value = 0
+      water.uInk.value = 1e4
+      water.uLevel.value = -1e4
+      water.uFrameOn.value = 0
+      water.uFloor.value = 1e4
+      water.uSurge.value = 0
+      water.uGlow.value = 0
+      water.uChop.value = still ? 0.15 : 1 + speed / 45
+      water.uWet.value = ripples.some((r) => now - r.at < 3000) ? 1 : 0
+      ripples.forEach((r, i) => water.uRipples.value[i].set(r.x, r.y, ((now - r.at) / 1000) * (r.big ? -1 : 1)))
+
+      const showHeadline = (visible: boolean) => {
+        headline.style.opacity = visible ? "" : "0"
+      }
+
+      let show: "orbit" | "galaxy" | null = null
+      const reel = String(vh > 3 && stageTop > -height)
+      if (stage.dataset.reel !== reel) stage.dataset.reel = reel
+
+      if (stageTop > -height && (still || vh < 2.42)) {
+        // The headline goes down the drain, the hole deepens, and light wells up through it
+        show = "orbit"
+        const drain = still ? 0 : between(0.02, 1.35, vh)
+        // While anything moves the water, the headline is part of it. At rest it is plain text again.
+        const wet = !still && (drain > 0 || now < wetUntil) && root.dataset.gate !== "open"
+        if (wet && drain < 1) {
+          const chips = [...headline.querySelectorAll("[data-shown=true]")].map((chip) => chip.getAttribute("src") ?? chip.innerHTML.length).join()
+          if (drawnAs !== chips) {
+            const drawn = drawHeadline(headline, width, height, dpr)
+            if (drawn) scene.setText(drawn)
+            drawnAs = chips
+          }
+        }
+        water.uHasText.value = wet && drain < 1 ? 1 : 0
+        water.uDrain.value = drain
+        showHeadline(!wet)
+        stage.style.setProperty("--intro-rest", String(still ? 1 : 1 - between(0, 0.25, vh)))
+        scene.aim(mixView(views.rest, views.funnel, still ? 0 : between(0.1, 1.9, vh)), still ? time : time + vh * 7)
+        if (still) {
+          water.uFrameOn.value = 1
+          water.uFrame.value.set(-20, stageTop - 20, width + 40, height + 20)
+        } else {
+          water.uGlow.value = between(1.05, 2, vh)
+          water.uWell.value = Math.pow(between(1.45, 2.4, vh), 2.2) * span
+        }
+        water.uSkyTop.value.set(0, 0, 0)
+        water.uSkyBottom.value.set(0.235, 0.29, 0.355)
+        tone(water.uWell.value > height * 0.42 || stageTop < -height * 0.9 ? "light" : "dark")
+      } else if (stageTop > -height) {
+        // A drop of ink opens on the white, holds the galaxy, then settles into a card
+        show = "galaxy"
+        showHeadline(false)
+        const opened = between(2.42, 3.25, vh)
+        const settle = between(4.05, 4.8, vh)
+        scene.galaxy(clamp((vh - 2.45) / 2.5), time)
+        water.uInk.value = opened < 1 ? Math.pow(opened, 1.8) * span : 1e4
+        water.uInkAt.value.set(width / 2, height / 2)
+        const side = (width < 760 ? 12 : 28) * settle
+        const top = (width < 760 ? 60 : 76) * settle
+        const bottom = (width < 760 ? height * 0.3 : height * 0.14) * settle
+        if (settle > 0) {
+          water.uFrameOn.value = 1
+          water.uFrame.value.set(side, stageTop + top, width - side * 2, height - top - bottom)
+          water.uFrameWobble.value = 60 * Math.sin(Math.PI * Math.min(settle * 1.02, 1)) + speed * 0.16
+        }
+        water.uSkyTop.value.set(0.015, 0.018, 0.022)
+        water.uSkyBottom.value.set(0.13, 0.17, 0.205)
+        stage.style.setProperty("--reel", String(between(3, 3.35, vh)))
+        stage.style.setProperty("--reel-lift", `${bottom}px`)
+        tone(opened > 0.55 && settle < 0.6 ? "dark" : "light")
+      } else if (riverBox.top < height * 1.15 && riverBox.bottom > -height * 0.15) {
+        // A river runs between the projects and the work
+        show = "orbit"
+        const passed = clamp((height - riverBox.top) / (height + riverBox.height))
+        const side = mix(-2.4, 2.4, passed)
+        scene.aim({ ...wide.river, eye: [side, 1.1, 6.4], look: [side * 0.3, -0.4, 0], roll: mix(-0.16, 0.12, passed) }, time + passed * 14)
+        water.uLevel.value = riverBox.top
+        water.uFloor.value = riverBox.bottom
+        water.uSurge.value = speed / 130
+        water.uSkyTop.value.set(0.01, 0.014, 0.02)
+        water.uSkyBottom.value.set(0.11, 0.15, 0.19)
+        tone(riverBox.top < 40 && riverBox.bottom > 60 ? "dark" : "light")
+      } else if (deepBox.top < height * 1.15 && deepBox.bottom > height * 0.22) {
+        // Dark water rises over the page. At the end the drain opens again and the light comes back
+        show = "orbit"
+        const left = (deepBox.bottom - height) / height
+        const travel = clamp((height - deepBox.top) / Math.max(1, deepBox.height - height * 2.4))
+        let here = stands[0]
+        let surge = 0
+        rooms.forEach((room, i) => {
+          if (i === 0) return
+          const t = between(height * 1.05, height * 0.3, room.getBoundingClientRect().top)
+          here = mixView(here, stands[i], t)
+          surge += Math.sin(Math.PI * t)
+        })
+        const falling = still ? 0 : between(2.05, 0.55, left)
+        water.uSurge.value = still ? 0 : Math.min(surge, 1) * (1 - falling)
+        scene.aim(mixView({ ...here, trail: here.trail + surge * 1.6 }, views.end, falling), time + travel * 26 + falling * 6)
+        water.uLevel.value = deepBox.top
+        water.uGlow.value = between(1.7, 0.6, left)
+        water.uWell.value = still ? 0 : Math.pow(between(1.25, 0.2, left), 2.2) * span
+        water.uSkyTop.value.set(0, 0, 0.004)
+        water.uSkyBottom.value.set(0.052, 0.072, 0.095)
+        if (left <= 0.2 && !still) show = null
+        tone(deepBox.top < 40 && water.uWell.value < height * 0.42 ? "dark" : "light")
+      } else tone("light")
+
+      setSoundDepth(show ? 0.4 + clamp(speed / 60) * 0.6 : 0.15)
+      canvas.style.visibility = show ? "visible" : "hidden"
+      if (show && !document.hidden) scene.render(show)
+    }
+
+    import("./scene").then(async (module) => {
+      if (cancelled) return
+      try {
+        scene = new module.SkyScene(canvas, innerWidth < 760)
+      } catch {
+        return // No WebGL: the sections keep their own dark backgrounds
+      }
+      await document.fonts.ready
+      if (cancelled) return
+      root.classList.add("gl")
+      measure()
+      scene.warm()
+    })
+
+    const observer = new ResizeObserver(measure)
+    observer.observe(stage)
+    addEventListener("pointermove", onPointer, { passive: true })
+    addEventListener("gate:enter", onEnter)
+    frame = requestAnimationFrame(tick)
+
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+      removeEventListener("pointermove", onPointer)
+      removeEventListener("gate:enter", onEnter)
+      lenis?.destroy()
+      scene?.dispose()
+      root.classList.remove("gl")
+    }
+  }, [])
+
+  return <canvas ref={canvasRef} className="sky" aria-hidden="true" />
+}

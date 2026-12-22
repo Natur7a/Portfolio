@@ -1,51 +1,32 @@
 import "./globals.css"
-import { ReactNode } from "react"
-import { Geist, Geist_Mono } from "next/font/google"
-import Navigation from "./component/navigation"
-import AOSInit from "./component/AOSinit"
-import KeyboardShortcuts from "./component/keyboardShortcuts"
+import { Host_Grotesk, IBM_Plex_Mono } from "next/font/google"
+import Nav from "@/components/Nav"
+import PageFlow from "@/components/PageFlow"
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-})
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-})
+const sans = Host_Grotesk({ variable: "--font-host", subsets: ["latin"], weight: ["500"] })
+const mono = IBM_Plex_Mono({ variable: "--font-plex", subsets: ["latin"], weight: ["400", "500"] })
 
 export const metadata = {
-  title: "Moses Handoyo | Junior Software Engineer",
-  description: "Moses Handoyo’s portfolio — Junior Software Engineer specializing in .NET, C#, and full-stack development",
+  title: "Moses Handoyo | Building Kome",
+  description:
+    "Moses Handoyo is an ex-software engineer building Kome, the Windows app that turns one picture into a matching desktop.",
 }
 
-export const viewport = {
-  width: "device-width",
-  initialScale: 1,
-}
+export const viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" }
 
-// Runs before paint so a visitor who chose light mode never sees a dark flash; dark is the default
-const themeScript = `try{if(localStorage.getItem("theme")==="light")document.documentElement.classList.remove("dark")}catch(e){}`
+// Runs before paint. The entrance shows once per visit, and only when the visit starts at the top of the home page.
+const start = `(function(d){d.classList.add("js");d.dataset.tone="dark";try{if(location.pathname==="/"&&!location.hash&&!sessionStorage.getItem("entered")&&!matchMedia("(prefers-reduced-motion: reduce)").matches){d.dataset.gate="open";scrollTo(0,0)}}catch(e){}})(document.documentElement)`
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
+    <html lang="en" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: start }} />
       </head>
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
-        <AOSInit />
-        <KeyboardShortcuts />
-        <div className="flex min-h-screen">
-          {/* Sidebar on desktop, top bar + slide-out drawer on mobile */}
-          <Navigation />
-
-          {/* Main content area */}
-          <main className="flex-1 min-w-0 md:ml-64 px-4 pt-20 pb-6 sm:px-6 md:pt-6">
-            {children}
-          </main>
-        </div>
+      <body>
+        <Nav />
+        {children}
+        <PageFlow />
       </body>
     </html>
   )
