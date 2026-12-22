@@ -34,3 +34,7 @@ One fixed canvas sits behind the home page. `src/components/sky/Sky.tsx` reads t
 - `Sky.tsx` lowers the canvas resolution when frames arrive late.
 - `src/components/PageFlow.tsx` draws the wave between pages.
 - With reduced motion on, the scene stands still. Without WebGL, the dark sections use plain gradients.
+
+## Sound
+
+The entrance and navigation share one opt-in Web Audio mix. `src/components/field.ts` generates wind, rice stalks and shallow water locally. The opening and contact sections use the breeze, the whirlpool brings up the stream, and the mix softens while reading. `src/components/sound.ts` handles activation, fades and suspending the audio device after mute.

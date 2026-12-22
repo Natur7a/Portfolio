@@ -1,59 +1,50 @@
-/** Underwater hum, made in the browser. Nothing is downloaded and nothing plays until the visitor asks. */
-let context: AudioContext | null = null
-let master: GainNode | null = null
-let filter: BiquadFilterNode | null = null
+import { createField, type SoundScene } from "./field"
+
+let audio: ReturnType<typeof build> | null = null
 let on = false
+let scene: SoundScene = "quiet"
+let speed = 0
+let lastBrush = -1
+let suspend: number | undefined
 const listeners = new Set<() => void>()
 
 function build() {
-  context = new AudioContext()
-  master = context.createGain()
-  master.gain.value = 0
-  filter = context.createBiquadFilter()
-  filter.type = "lowpass"
-  filter.frequency.value = 220
-  filter.Q.value = 0.8
-  filter.connect(master).connect(context.destination)
-
-  for (const [frequency, level] of [[55, 0.5], [82.5, 0.28], [110.4, 0.2], [164.6, 0.09]]) {
-    const voice = context.createOscillator()
-    voice.type = "triangle"
-    voice.frequency.value = frequency
-    const gain = context.createGain()
-    gain.gain.value = level
-    const sway = context.createOscillator()
-    sway.frequency.value = 0.05 + frequency / 2400
-    const depth = context.createGain()
-    depth.gain.value = level * 0.5
-    sway.connect(depth).connect(gain.gain)
-    voice.connect(gain).connect(filter)
-    voice.start()
-    sway.start()
+  const context = new AudioContext()
+  try {
+    const master = context.createGain()
+    master.gain.value = 0
+    master.connect(context.destination)
+    const field = createField(context, master)
+    return { context, master, field }
+  } catch (error) {
+    void context.close()
+    throw error
   }
-
-  // Brown noise reads as moving water once it is filtered
-  const length = context.sampleRate * 4
-  const buffer = context.createBuffer(1, length, context.sampleRate)
-  const data = buffer.getChannelData(0)
-  let last = 0
-  for (let i = 0; i < length; i++) {
-    last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02
-    data[i] = last * 3.2 * Math.min(1, i / 4000, (length - i) / 4000)
-  }
-  const noise = context.createBufferSource()
-  noise.buffer = buffer
-  noise.loop = true
-  noise.connect(filter)
-  noise.start()
 }
 
 export function setSound(next: boolean) {
-  if (next && !context) build()
-  on = next
-  if (context && master) {
-    if (next) void context.resume()
+  if (next === on) return
+  try {
+    // Only a user gesture can create the graph. Silent entry costs nothing.
+    if (next) audio ??= build()
+    if (!audio) return
+    const { context, master, field } = audio
+    window.clearTimeout(suspend)
+    if (next) {
+      void context.resume().catch(() => setSound(false))
+      field.mix(scene, speed)
+    } else {
+      // Let the fade finish before releasing the audio device.
+      suspend = window.setTimeout(() => {
+        if (!on) void context.suspend()
+      }, 750)
+    }
     master.gain.cancelScheduledValues(context.currentTime)
-    master.gain.setTargetAtTime(next ? 0.16 : 0, context.currentTime, next ? 0.8 : 0.2)
+    master.gain.setTargetAtTime(next ? 1 : 0, context.currentTime, next ? 0.65 : 0.08)
+    on = next
+  } catch {
+    // A browser with audio disabled must still be able to enter the site.
+    on = false
   }
   listeners.forEach((listener) => listener())
 }
@@ -65,7 +56,21 @@ export function onSoundChange(listener: () => void) {
   return () => void listeners.delete(listener)
 }
 
-/** 0 to 1: how much of the water above is let through */
-export function setSoundDepth(depth: number) {
-  if (on && context && filter) filter.frequency.setTargetAtTime(150 + depth * 750, context.currentTime, 0.35)
+export function setSoundScene(next: SoundScene, movement = 0) {
+  // Bucket the scroll speed so a resting scene doesn't schedule audio every frame.
+  const wind = Math.round(Math.min(1, movement / 22) * 12) / 12
+  if (scene === next && speed === wind) return
+  scene = next
+  speed = wind
+  if (on) audio?.field.mix(scene, speed)
+}
+
+export function soundWave() {
+  if (on) audio?.field.wave()
+}
+
+export function brushStalks() {
+  if (!on || !audio || scene !== "field" || audio.context.currentTime - lastBrush < 0.6) return
+  lastBrush = audio.context.currentTime
+  audio.field.rustle()
 }

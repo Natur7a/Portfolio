@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react"
 import Lenis from "lenis"
 import { drawHeadline } from "./headline"
-import { setSoundDepth } from "../sound"
+import { brushStalks, setSoundScene } from "../sound"
 import type { SkyScene, View } from "./scene"
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x))
@@ -67,6 +67,7 @@ export default function Sky() {
     const river = find("river")
     if (!intro || !stage || !headline || !deep || !river) return
     const rooms = [...deep.querySelectorAll<HTMLElement>(":scope > section")]
+    setSoundScene("field")
 
     let scene: SkyScene | null = null
     let frame = 0
@@ -95,6 +96,7 @@ export default function Sky() {
     const onPointer = (event: PointerEvent) => {
       if (Math.hypot(event.clientX - lastDrop.x, event.clientY - lastDrop.y) < 90) return
       lastDrop = { x: event.clientX, y: event.clientY }
+      if (!still && event.pointerType === "mouse") brushStalks()
       drop(event.clientX, event.clientY)
       wetUntil = performance.now() + 2600
     }
@@ -253,7 +255,8 @@ export default function Sky() {
         tone(deepBox.top < 40 && water.uWell.value < height * 0.42 ? "dark" : "light")
       } else tone("light")
 
-      setSoundDepth(show ? 0.4 + clamp(speed / 60) * 0.6 : 0.15)
+      const inField = vh < 0.5 || show === "galaxy" || deepBox.bottom < height * 0.85
+      setSoundScene(inField ? "field" : show ? "water" : "quiet", still ? 0 : speed)
       canvas.style.visibility = show ? "visible" : "hidden"
       if (show && !document.hidden) scene.render(show)
     }
@@ -280,6 +283,7 @@ export default function Sky() {
 
     return () => {
       cancelled = true
+      setSoundScene("quiet")
       cancelAnimationFrame(frame)
       observer.disconnect()
       removeEventListener("pointermove", onPointer)

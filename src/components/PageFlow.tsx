@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation"
 import { useEffect, useRef } from "react"
+import { soundWave } from "./sound"
 
 const points = 28
 
@@ -79,6 +80,7 @@ export default function PageFlow() {
       state.current.covering = true
       const href = link.pathname + link.search + link.hash
       router.prefetch(href)
+      soundWave()
       run("cover", () => router.push(href))
     }
     // Capture on window, so this runs before next/link
