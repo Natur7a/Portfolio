@@ -69,8 +69,8 @@ export function soundWave() {
   if (on) audio?.field.wave()
 }
 
-export function brushStalks() {
+export function brushSound() {
   if (!on || !audio || scene !== "field" || audio.context.currentTime - lastBrush < 0.6) return
   lastBrush = audio.context.currentTime
-  audio.field.rustle()
+  audio.field.brush()
 }

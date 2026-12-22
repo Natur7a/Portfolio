@@ -35,6 +35,7 @@ export class SkyScene {
   private galaxyScene = new THREE.Scene()
   private screen = new THREE.Scene()
   private camera = new THREE.PerspectiveCamera(42, 1, 0.1, 60)
+  private galaxyCamera = new THREE.PerspectiveCamera(42, 1, 0.1, 60)
   private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private orbitUniforms = {
     uTime: { value: 0 }, uDepth: { value: 0.3 }, uTrail: { value: 1 }, uRim: { value: 1 }, uOpacity: { value: 1 }, uDpr: { value: 1 },
@@ -58,13 +59,14 @@ export class SkyScene {
     })
     this.water = {
       tScene: { value: this.target.texture }, tText: { value: null }, uRes: { value: new THREE.Vector2(1, 1) },
-      uHole: { value: new THREE.Vector2() }, uInkAt: { value: new THREE.Vector2() }, uFrame: { value: new THREE.Vector4() },
+      uHole: { value: new THREE.Vector2() }, uFrame: { value: new THREE.Vector4() },
       uRipples: { value: Array.from({ length: 8 }, () => new THREE.Vector3(0, 0, 99)) },
       uSkyTop: { value: new THREE.Vector3() }, uSkyBottom: { value: new THREE.Vector3() },
-      uTime: { value: 0 }, uDrain: { value: 0 }, uHasText: { value: 0 }, uWell: { value: 0 }, uInk: { value: 1e4 },
+      uTime: { value: 0 }, uDrain: { value: 0 }, uHasText: { value: 0 }, uWell: { value: 0 },
       uLevel: { value: -1e4 }, uFrameWobble: { value: 0 }, uFrameOn: { value: 0 }, uChop: { value: 1 }, uFloor: { value: 1e4 }, uSurge: { value: 0 }, uWet: { value: 0 }, uGlow: { value: 0 }, uUnit: { value: 1 },
     }
     this.buildOrbits(small ? 2200 : 4600, small ? 12 : 16, small ? 5000 : 12000)
+    this.galaxyCamera.position.z = 8
     this.buildGalaxy(small ? 10000 : 24000)
 
     const quad = new THREE.Mesh(
@@ -173,8 +175,10 @@ export class SkyScene {
     this.renderer.setPixelRatio(dpr)
     this.renderer.setSize(width, height, false)
     this.target.setSize(Math.round(width * dpr), Math.round(height * dpr))
-    this.camera.aspect = width / height
-    this.camera.updateProjectionMatrix()
+    for (const camera of [this.camera, this.galaxyCamera]) {
+      camera.aspect = width / height
+      camera.updateProjectionMatrix()
+    }
     this.water.uRes.value.set(width, height)
     this.water.uUnit.value = Math.max(0.62, Math.min(1.4, width / 1440))
     this.orbitUniforms.uDpr.value = this.galaxyUniforms.uDpr.value = dpr
@@ -184,7 +188,7 @@ export class SkyScene {
   warm() {
     this.buildPlanes()
     const jobs = [
-      () => this.renderer.compile(this.galaxyScene, this.camera),
+      () => this.renderer.compile(this.galaxyScene, this.galaxyCamera),
       ...this.meshes.map((mesh) => async () => {
         const map = mesh.material.uniforms.tMap.value as THREE.Texture
         const image = map.image as HTMLImageElement | undefined
@@ -217,13 +221,10 @@ export class SkyScene {
     this.water.uHole.value.set((p.x * 0.5 + 0.5) * this.width, (0.5 - p.y * 0.5) * this.height)
   }
 
-  galaxy(progress: number, time: number) {
+  galaxy(progress: number, time: number, blend: number) {
     this.galaxyUniforms.uTime.value = time
     this.galaxyUniforms.uGrow.value = 0.62 + progress * 1.15
-    this.galaxyUniforms.uOpacity.value = 0.95
-    this.camera.up.set(0, 1, 0)
-    this.camera.position.set(0, 0, 8)
-    this.camera.lookAt(0, 0, 0)
+    this.galaxyUniforms.uOpacity.value = 0.95 * blend
     const narrow = this.width < this.height ? 0.62 : 1
     this.meshes.forEach((mesh, i) => {
       // Each screen rides a spiral from the core to just past the camera
@@ -235,15 +236,21 @@ export class SkyScene {
       mesh.rotation.set(Math.sin(angle * 1.3) * calm * 1.1, Math.cos(angle) * (0.25 + calm * 1.5), Math.sin(angle) * calm * 1.2 + 0.08)
       const size = 1.25 * narrow
       mesh.scale.set(size * mesh.userData.aspect, size, size)
-      mesh.material.uniforms.uAlpha.value = Math.min(1, life * 7) * Math.min(1, (1 - life) * 9) * Math.min(1, progress * 5)
+      mesh.material.uniforms.uAlpha.value = blend * Math.min(1, life * 7) * Math.min(1, (1 - life) * 9) * Math.min(1, progress * 5)
       mesh.material.uniforms.uBend.value = calm * 0.8
       mesh.renderOrder = life
     })
   }
 
-  render(which: "orbit" | "galaxy") {
+  render(which: "orbit" | "blend" | "galaxy") {
     this.renderer.setRenderTarget(this.target)
-    this.renderer.render(which === "orbit" ? this.orbitScene : this.galaxyScene, this.camera)
+    if (which !== "galaxy") this.renderer.render(this.orbitScene, this.camera)
+    if (which !== "orbit") {
+      // Both particle systems add light to the same frame during the handoff.
+      this.renderer.autoClear = which !== "blend"
+      this.renderer.render(this.galaxyScene, this.galaxyCamera)
+      this.renderer.autoClear = true
+    }
     this.renderer.setRenderTarget(null)
     this.renderer.render(this.screen, this.flat)
   }

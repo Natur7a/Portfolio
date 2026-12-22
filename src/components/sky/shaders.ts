@@ -110,11 +110,11 @@ export const waterFrag = /* glsl */ `
 precision highp float;
 varying vec2 vUv;
 uniform sampler2D tScene, tText;
-uniform vec2 uRes, uHole, uInkAt;
+uniform vec2 uRes, uHole;
 uniform vec4 uFrame;   // x, y, w, h of the reel in px
 uniform vec3 uRipples[8]; // x, y in px, age in seconds
 uniform vec3 uSkyTop, uSkyBottom;
-uniform float uTime, uDrain, uHasText, uWell, uInk, uLevel, uFrameWobble, uFrameOn, uChop, uGlow, uUnit, uFloor, uSurge, uWet;
+uniform float uTime, uDrain, uHasText, uWell, uLevel, uFrameWobble, uFrameOn, uChop, uGlow, uUnit, uFloor, uSurge, uWet;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -139,11 +139,6 @@ float surface(vec2 p) {
     vec2 q = p - uHole;
     float grow = min(uWell / 260., 1.);
     d = min(d, ragged(length(q) - uWell, 125. * uUnit * grow, q / (330. * uUnit)));
-  }
-  // A drop of ink spreading on white
-  if (uInk < 9e3) {
-    vec2 q = p - uInkAt;
-    d = min(d, ragged(uInk - length(q), 135. * uUnit * min(uInk / 200., 1.), q / (330. * uUnit) + 20.));
   }
   // The reel, a puddle that settles into a card
   if (uFrameOn > 0.) {

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react"
 import Lenis from "lenis"
 import { drawHeadline } from "./headline"
-import { brushStalks, setSoundScene } from "../sound"
+import { brushSound, setSoundScene } from "../sound"
 import type { SkyScene, View } from "./scene"
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x))
@@ -99,7 +99,7 @@ export default function Sky() {
     const onPointer = (event: PointerEvent) => {
       if (Math.hypot(event.clientX - lastDrop.x, event.clientY - lastDrop.y) < 90) return
       lastDrop = { x: event.clientX, y: event.clientY }
-      if (!still && event.pointerType === "mouse") brushStalks()
+      if (!still && event.pointerType === "mouse") brushSound()
       drop(event.clientX, event.clientY)
       wetUntil = performance.now() + 2600
     }
@@ -171,11 +171,14 @@ export default function Sky() {
       const stageTop = stage.getBoundingClientRect().top
       const deepBox = deep.getBoundingClientRect()
       const riverBox = river.getBoundingClientRect()
-      const vh = clamp(-intro.getBoundingClientRect().top / height, 0, 99)
+      // Normalize by the actual sticky travel. The animation ends precisely
+      // when the stage unpins, including after a phone rotates.
+      const introBox = intro.getBoundingClientRect()
+      const progress = still ? 0 : clamp(-introBox.top / Math.max(1, introBox.height - height))
       // The settled gallery ends above the bottom of its sticky container.
       // A direct jump to Projects should not draw a full-screen galaxy for
       // the remaining strip of white space.
-      const settle = still ? 0 : between(4.05, 4.8, vh)
+      const settle = between(0.76, 1, progress)
       const bottom = (width < 760 ? height * 0.3 : height * 0.14) * settle
       const inIntro = stageTop + height > Math.max(0, bottom - 20)
       if (inIntro && !still && !galleryReady) {
@@ -187,7 +190,6 @@ export default function Sky() {
       water.uDrain.value = 0
       water.uHasText.value = 0
       water.uWell.value = 0
-      water.uInk.value = 1e4
       water.uLevel.value = -1e4
       water.uFrameOn.value = 0
       water.uFloor.value = 1e4
@@ -197,18 +199,15 @@ export default function Sky() {
       water.uWet.value = ripples.some((r) => now - r.at < 3000) ? 1 : 0
       ripples.forEach((r, i) => water.uRipples.value[i].set(r.x, r.y, ((now - r.at) / 1000) * (r.big ? -1 : 1)))
 
-      const showHeadline = (visible: boolean) => {
-        headline.style.opacity = visible ? "" : "0"
-      }
-
-      let show: "orbit" | "galaxy" | null = null
-      const reel = String(vh > 3 && inIntro)
+      let show: "orbit" | "blend" | "galaxy" | null = null
+      const reveal = between(0.43, 0.53, progress)
+      const reel = String(reveal > 0 && inIntro)
       if (stage.dataset.reel !== reel) stage.dataset.reel = reel
 
-      if (inIntro && (still || vh < 2.42)) {
-        // The headline goes down the drain, the hole deepens, and light wells up through it
-        show = "orbit"
-        const drain = still ? 0 : between(0.02, 1.35, vh)
+      if (inIntro) {
+        const blend = between(0.29, 0.45, progress)
+        show = blend === 0 ? "orbit" : blend === 1 ? "galaxy" : "blend"
+        const drain = between(0.005, 0.35, progress)
         // While anything moves the water, the headline is part of it. At rest it is plain text again.
         const wet = !still && (drain > 0 || now < wetUntil) && root.dataset.gate !== "open"
         if (wet && drain < 1) {
@@ -220,41 +219,35 @@ export default function Sky() {
           }
         }
         water.uHasText.value = wet && drain < 1 ? 1 : 0
-        water.uDrain.value = drain
-        showHeadline(!wet)
-        stage.style.setProperty("--intro-rest", String(still ? 1 : 1 - between(0, 0.25, vh)))
-        scene.aim(mixView(views.rest, views.funnel, still ? 0 : between(0.1, 1.9, vh)), still ? time : time + vh * 7)
+        water.uDrain.value = drain * (1 - blend)
+        headline.style.opacity = wet ? "0" : ""
+        stage.style.setProperty("--intro-rest", String(1 - between(0, 0.085, progress)))
+        if (blend < 1) {
+          const view = mixView(views.rest, views.funnel, between(0.03, 0.34, progress))
+          view.opacity *= 1 - blend
+          scene.aim(view, time + progress * 22)
+        }
+        if (blend > 0) {
+          scene.galaxy(clamp((progress - 0.29) / 0.71), time, blend)
+          const hole = water.uHole.value
+          hole.set(mix(hole.x, width / 2, blend), mix(hole.y, height / 2, blend))
+        }
+        water.uGlow.value = 0.52 * Math.sin(Math.PI * blend)
+        water.uSkyTop.value.set(0.015 * blend, 0.018 * blend, 0.022 * blend)
+        water.uSkyBottom.value.set(mix(0.235, 0.13, blend), mix(0.29, 0.17, blend), mix(0.355, 0.205, blend))
         if (still) {
           water.uFrameOn.value = 1
           water.uFrame.value.set(-20, stageTop - 20, width + 40, height + 20)
-        } else {
-          water.uGlow.value = between(1.05, 2, vh)
-          water.uWell.value = Math.pow(between(1.45, 2.4, vh), 2.2) * span
-        }
-        water.uSkyTop.value.set(0, 0, 0)
-        water.uSkyBottom.value.set(0.235, 0.29, 0.355)
-        tone(water.uWell.value > height * 0.42 || stageTop < -height * 0.9 ? "light" : "dark")
-      } else if (inIntro) {
-        // A drop of ink opens on the white, holds the galaxy, then settles into a card
-        show = "galaxy"
-        showHeadline(false)
-        stage.style.setProperty("--intro-rest", "0")
-        const opened = between(2.42, 3.25, vh)
-        scene.galaxy(clamp((vh - 2.45) / 2.5), time)
-        water.uInk.value = opened < 1 ? Math.pow(opened, 1.8) * span : 1e4
-        water.uInkAt.value.set(width / 2, height / 2)
-        const side = (width < 760 ? 12 : 28) * settle
-        const top = (width < 760 ? 60 : 76) * settle
-        if (settle > 0) {
+        } else if (settle > 0) {
+          const side = (width < 760 ? 12 : 28) * settle
+          const top = (width < 760 ? 60 : 76) * settle
           water.uFrameOn.value = 1
           water.uFrame.value.set(side, stageTop + top, width - side * 2, height - top - bottom)
           water.uFrameWobble.value = 60 * Math.sin(Math.PI * Math.min(settle * 1.02, 1)) + speed * 0.16
         }
-        water.uSkyTop.value.set(0.015, 0.018, 0.022)
-        water.uSkyBottom.value.set(0.13, 0.17, 0.205)
-        stage.style.setProperty("--reel", String(between(3, 3.35, vh)))
+        stage.style.setProperty("--reel", String(reveal))
         stage.style.setProperty("--reel-lift", `${bottom}px`)
-        tone(opened > 0.55 && settle < 0.6 ? "dark" : "light")
+        tone(settle > 0.6 || stageTop < -height * 0.9 ? "light" : "dark")
       } else if (riverBox.top < height * 1.15 && riverBox.bottom > -height * 0.15) {
         // A river runs between the projects and the work
         show = "orbit"
@@ -292,7 +285,7 @@ export default function Sky() {
         tone(deepBox.top < 40 && water.uWell.value < height * 0.42 ? "dark" : "light")
       } else tone("light")
 
-      const inField = vh < 0.5 || show === "galaxy" || deepBox.bottom < height * 0.85
+      const inField = (inIntro && progress < 0.14) || show === "galaxy" || deepBox.bottom < height * 0.85
       setSoundScene(inField ? "field" : show ? "water" : "quiet", still ? 0 : speed)
       canvas.style.visibility = show ? "visible" : "hidden"
       if (show) scene.render(show)
@@ -303,6 +296,7 @@ export default function Sky() {
       try {
         scene = new module.SkyScene(canvas, innerWidth < 760)
       } catch {
+        root.classList.add("no-webgl")
         return // No WebGL: the sections keep their own dark backgrounds
       }
       canvas.addEventListener("webglcontextlost", onLost)
@@ -330,7 +324,7 @@ export default function Sky() {
       removeEventListener("gate:enter", onEnter)
       lenis?.destroy()
       scene?.dispose()
-      root.classList.remove("gl")
+      root.classList.remove("gl", "no-webgl")
     }
   }, [])
 

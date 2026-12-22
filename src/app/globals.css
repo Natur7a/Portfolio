@@ -133,8 +133,12 @@ a:hover .text-link,
 }
 
 .intro {
-  height: 580svh;
+  height: 380svh;
   color: #fff;
+}
+
+html.no-webgl .intro {
+  height: 100svh;
 }
 
 .stage {
@@ -300,6 +304,7 @@ html[data-tone="light"] .nav[data-open="true"] {
 }
 
 .nav-toggle {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -307,6 +312,17 @@ html[data-tone="light"] .nav[data-open="true"] {
   height: 38px;
   padding-inline: 7px;
   margin-left: -7px;
+}
+
+.nav-toggle:focus-visible {
+  outline: none;
+}
+
+.nav-toggle:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: auto 7px 4px;
+  border-bottom: 2px solid currentColor;
 }
 
 .nav-lines {
