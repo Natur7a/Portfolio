@@ -72,6 +72,7 @@ export default function Sky() {
     let scene: SkyScene | null = null
     let frame = 0
     let cancelled = false
+    let contextLost = false
     let width = 0
     let height = 0
     let dpr = 1
@@ -100,9 +101,10 @@ export default function Sky() {
       drop(event.clientX, event.clientY)
       wetUntil = performance.now() + 2600
     }
-    const onEnter = () => {
+    const onEnter = (event: Event) => {
       lenis?.start()
-      drop(innerWidth / 2, innerHeight * 0.43, true)
+      const { x, y } = (event as CustomEvent<{ x: number; y: number }>).detail
+      drop(x, y, true)
       wetUntil = performance.now() + 3200
     }
 
@@ -119,10 +121,28 @@ export default function Sky() {
       if (root.dataset.tone !== value) root.dataset.tone = value
     }
 
+    // A rotation or a memory-constrained browser can temporarily lose WebGL.
+    // Reveal the normal text and CSS backgrounds until Three can paint again.
+    const onLost = () => {
+      contextLost = true
+      scene?.releaseResources()
+      root.classList.remove("gl")
+      canvas.style.visibility = "hidden"
+      headline.style.opacity = ""
+      stage.style.removeProperty("--intro-rest")
+      stage.dataset.reel = "false"
+    }
+    const onRestored = () => {
+      contextLost = false
+      if (!scene) return
+      measure()
+      root.classList.add("gl")
+    }
+
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick)
       lenis?.raf(now)
-      if (!scene) return
+      if (!scene || contextLost) return
       const water = scene.water
       // When frames keep arriving late, render fewer pixels. Text on the page stays sharp either way.
       const wait = now - lastFrame
@@ -200,6 +220,7 @@ export default function Sky() {
         // A drop of ink opens on the white, holds the galaxy, then settles into a card
         show = "galaxy"
         showHeadline(false)
+        stage.style.setProperty("--intro-rest", "0")
         const opened = between(2.42, 3.25, vh)
         const settle = between(4.05, 4.8, vh)
         scene.galaxy(clamp((vh - 2.45) / 2.5), time)
@@ -268,9 +289,11 @@ export default function Sky() {
       } catch {
         return // No WebGL: the sections keep their own dark backgrounds
       }
+      canvas.addEventListener("webglcontextlost", onLost)
+      canvas.addEventListener("webglcontextrestored", onRestored)
       await document.fonts.ready
       if (cancelled) return
-      root.classList.add("gl")
+      if (!contextLost) root.classList.add("gl")
       measure()
       scene.warm()
     })
@@ -286,6 +309,8 @@ export default function Sky() {
       setSoundScene("quiet")
       cancelAnimationFrame(frame)
       observer.disconnect()
+      canvas.removeEventListener("webglcontextlost", onLost)
+      canvas.removeEventListener("webglcontextrestored", onRestored)
       removeEventListener("pointermove", onPointer)
       removeEventListener("gate:enter", onEnter)
       lenis?.destroy()

@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { useEffect, useState, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { contact } from "@/data/site"
 import Mark from "./Mark"
 import { onSoundChange, setSound, soundIsOn } from "./sound"
@@ -18,6 +18,7 @@ const items = [
 export default function Nav() {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
+  const toggle = useRef<HTMLButtonElement>(null)
   const sound = useSyncExternalStore(onSoundChange, soundIsOn, () => false)
 
   useEffect(() => {
@@ -27,7 +28,11 @@ export default function Nav() {
 
   useEffect(() => {
     if (!open) return
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setOpen(false)
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return
+      setOpen(false)
+      toggle.current?.focus({ preventScroll: true })
+    }
     const onDown = (event: PointerEvent) => !(event.target as Element).closest(".nav") && setOpen(false)
     addEventListener("keydown", onKey)
     addEventListener("pointerdown", onDown)
@@ -38,9 +43,15 @@ export default function Nav() {
   }, [open])
 
   return (
-    <header className="nav" data-open={open}>
+    <header
+      className="nav"
+      data-open={open}
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+      }}
+    >
       <div className="nav-bar">
-        <button className="nav-toggle mono" aria-expanded={open} aria-controls="menu" onClick={() => setOpen(!open)}>
+        <button ref={toggle} className="nav-toggle mono" aria-expanded={open} aria-controls="menu" onClick={() => setOpen(!open)}>
           <span className="nav-lines" aria-hidden="true" />
           <span className="nav-word">{open ? "Close" : "Menu"}</span>
         </button>
@@ -48,15 +59,27 @@ export default function Nav() {
           <Mark /> Moses Handoyo
         </Link>
         <div className="nav-side">
-          <button className="nav-sound" aria-pressed={sound} aria-label="Sound" onClick={() => setSound(!sound)}>
-            <i /><i /><i /><i />
+          <button
+            className="nav-sound"
+            aria-pressed={sound}
+            aria-label="Sound"
+            title={sound ? "Mute sound" : "Turn on sound"}
+            onClick={() => setSound(!sound)}
+          >
+            {sound ? (
+              <><i /><i /><i /><i /></>
+            ) : (
+              <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+                <path d="M2 7h3l4-3.5v11L5 11H2zM12 7l4 4m0-4-4 4" fill="none" stroke="currentColor" strokeWidth="1.35" />
+              </svg>
+            )}
           </button>
           <a href={`mailto:${contact.email}`} className="nav-mail" aria-label="Email Moses">
             <svg viewBox="0 0 18 12" aria-hidden="true"><path d="M.6.6h16.8v10.8H.6zM.6.6 9 6.6 17.4.6" fill="none" stroke="currentColor" strokeWidth="1.2" /></svg>
           </a>
         </div>
       </div>
-      <div id="menu" className="nav-menu" inert={!open}>
+      <div id="menu" className="nav-menu" data-lenis-prevent inert={!open}>
         <nav aria-label="Main">
           {items.map((item, i) => (
             <a key={item.href} href={item.href} onClick={() => setOpen(false)} style={{ "--i": i } as React.CSSProperties}>

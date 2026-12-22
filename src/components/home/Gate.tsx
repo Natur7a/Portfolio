@@ -35,10 +35,13 @@ function openUp(gate: HTMLElement, done: () => void) {
   const start = performance.now()
   const width = innerWidth
   const height = innerHeight
-  const x = width / 2
-  const y = height * 0.43
-  const reach = Math.hypot(width, height) * 0.72
+  const mark = gate.querySelector(".emblem")?.getBoundingClientRect()
+  const x = mark ? mark.left + mark.width / 2 : width / 2
+  const y = mark ? mark.top + mark.height / 2 : height * 0.43
+  const reach = Math.hypot(Math.max(x, width - x), Math.max(y, height - y)) * 1.3
+  dispatchEvent(new CustomEvent("gate:enter", { detail: { x, y } }))
   const tick = (now: number) => {
+    if (!gate.isConnected) return
     const t = Math.min(1, (now - start) / 1500)
     const radius = Math.pow(t, 2.1) * reach
     const swell = Math.min(1, radius / 160) * (0.1 + 0.05 * (1 - t))
@@ -55,30 +58,57 @@ function openUp(gate: HTMLElement, done: () => void) {
 }
 
 export default function Gate() {
-  const ref = useRef<HTMLDivElement>(null)
+  const ref = useRef<HTMLDialogElement>(null)
 
   const enter = (withSound: boolean) => {
     const root = document.documentElement
-    if (root.dataset.gate !== "open") return
+    const gate = ref.current
+    if (root.dataset.gate !== "open" || !gate) return
     if (withSound) setSound(true)
     try {
       sessionStorage.setItem("entered", "1")
     } catch {}
     root.dataset.gate = "leaving"
-    dispatchEvent(new Event("gate:enter"))
-    if (ref.current) openUp(ref.current, () => delete root.dataset.gate)
+    openUp(gate, () => {
+      gate.close()
+      delete root.dataset.gate
+      document.querySelector<HTMLButtonElement>(".nav-toggle")?.focus({ preventScroll: true })
+    })
   }
 
   useEffect(() => {
-    if (document.documentElement.dataset.gate !== "open") return
-    ref.current?.querySelector("button")?.focus({ preventScroll: true })
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && enter(false)
-    addEventListener("keydown", onKey)
-    return () => removeEventListener("keydown", onKey)
+    const gate = ref.current
+    const root = document.documentElement
+    if (!gate || root.dataset.gate !== "open") return
+    // The native modal keeps the long page behind it inert during the reveal.
+    gate.showModal()
+    return () => {
+      gate.close()
+      if (root.dataset.gate === "leaving") delete root.dataset.gate
+    }
   }, [])
 
   return (
-    <div ref={ref} className="gate" role="dialog" aria-modal="true" aria-label="Enter Moses Handoyo's portfolio">
+    <dialog
+      ref={ref}
+      className="gate"
+      aria-label="Enter Moses Handoyo's portfolio"
+      onCancel={(event) => {
+        event.preventDefault()
+        enter(false)
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Tab") return
+        const buttons = event.currentTarget.querySelectorAll("button")
+        const first = buttons[0]
+        const last = buttons[buttons.length - 1]
+        if (event.target === (event.shiftKey ? first : last)) {
+          event.preventDefault()
+          const next = event.shiftKey ? last : first
+          next.focus()
+        }
+      }}
+    >
       <div className="gate-top mono">
         <Barcode text="MOSES HANDOYO" />
         <p>
@@ -94,6 +124,6 @@ export default function Gate() {
       <button className="gate-quiet mono" onClick={() => enter(false)}>
         Enter without sound
       </button>
-    </div>
+    </dialog>
   )
 }

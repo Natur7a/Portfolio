@@ -71,6 +71,14 @@ export default function Emblem({ words, className = "" }: { words: [string, stri
       const seen = new IntersectionObserver(([entry]) => (visible = entry.isIntersecting))
       seen.observe(canvas)
 
+      let ready = false
+      const lost = () => {
+        ready = false
+        canvas.parentElement?.classList.remove("solid")
+        geometries.forEach((geometry) => geometry.dispose())
+        material.dispose()
+      }
+      canvas.addEventListener("webglcontextlost", lost)
       const still = matchMedia("(prefers-reduced-motion: reduce)").matches
       let frame = 0
       let turn = 0
@@ -78,21 +86,24 @@ export default function Emblem({ words, className = "" }: { words: [string, stri
       let push = 0
       const tick = (now: number) => {
         frame = requestAnimationFrame(tick)
-        if (!visible) return
+        if (!visible || renderer.getContext().isContextLost()) return
         push += ((scrollY - lastScroll) * 0.0009 - push) * 0.1
         lastScroll = scrollY
         turn += still ? 0 : 0.004 + push
         group.rotation.set(-0.32 + Math.sin(now / 2400) * 0.1, 0.42 + Math.sin(now / 3100) * 0.3, turn)
         renderer.render(scene, camera)
+        if (!ready) {
+          ready = true
+          canvas.parentElement?.classList.add("solid")
+        }
       }
       frame = requestAnimationFrame(tick)
-      canvas.parentElement?.classList.add("solid")
       stop = () => {
         cancelAnimationFrame(frame)
+        canvas.removeEventListener("webglcontextlost", lost)
+        lost()
         resize.disconnect()
         seen.disconnect()
-        geometries.forEach((geometry) => geometry.dispose())
-        material.dispose()
         renderer.dispose()
       }
     })

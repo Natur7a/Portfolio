@@ -194,11 +194,11 @@ export class SkyScene {
         const map = mesh.material.uniforms.tMap.value as THREE.Texture
         const image = map.image as HTMLImageElement | undefined
         if (image) await image.decode().catch(() => {})
-        this.renderer.initTexture(map)
+        if (!this.gone && !this.renderer.getContext().isContextLost()) this.renderer.initTexture(map)
       }),
     ]
     const next = async () => {
-      if (this.gone) return
+      if (this.gone || this.renderer.getContext().isContextLost()) return
       await jobs.shift()?.()
       if (jobs.length) setTimeout(next, 60)
     }
@@ -262,11 +262,17 @@ export class SkyScene {
     this.water.tText.value = texture
   }
 
-  dispose() {
-    this.gone = true
+  // Drop handles while they still belong to this context. Three can upload
+  // the same geometry and images again on the first frame after restoration.
+  releaseResources() {
     this.disposables.forEach((item) => item.dispose())
     this.water.tText.value?.dispose()
     this.target.dispose()
+  }
+
+  dispose() {
+    this.gone = true
+    this.releaseResources()
     this.renderer.dispose()
   }
 }
