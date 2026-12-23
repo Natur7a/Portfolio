@@ -33,7 +33,7 @@ export default function SmallBuilds() {
   return (
     <section id="more" className="dark-section">
       <Label number={4}>Smaller builds</Label>
-      <Lines className="huge" lines={["And nine", "smaller ones."]} />
+      <Lines className="huge" lines={["Plus nine", "smaller builds."]} />
       <div id="more-cards" className="fan" role="group" aria-roledescription="carousel" aria-label="Smaller builds">
         {smallProjects.map((project, i) => {
           const at = offset(i)

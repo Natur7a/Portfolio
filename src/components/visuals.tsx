@@ -113,7 +113,7 @@ function InactivityVisual() {
         </g>
       ))}
       <text x="4" y="282" fontSize="15">
-        Same nine rounds, same scores. Only the last round moves.
+        Same nine rounds and scores. Only the final round moves.
       </text>
     </svg>
   )
@@ -128,7 +128,7 @@ function BacktestVisual() {
       </p>
       <p className="text-[clamp(3.4rem,23cqw,11rem)] leading-[0.95] tracking-[-0.03em]">48.5%</p>
       <p className="max-w-md leading-snug">
-        Yearly growth of the Indonesian backtest, before and after removing trades nobody could have made.
+        Annualized return on the Indonesian backtest—before and after stripping out unfillable trades.
       </p>
     </div>
   )

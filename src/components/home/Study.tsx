@@ -30,7 +30,7 @@ export function Education() {
             </div>
           </dl>
         </div>
-        <Lines className="huge" lines={["I study while", "building Kome."]} />
+        <Lines className="huge" lines={["Studying CS while", "shipping Kome."]} />
         <div className="study-foot">
           <a href={contact.cv} target="_blank" rel="noopener" className="text-link">
             Download CV
@@ -71,8 +71,8 @@ const readable = (date: string) => {
 export function Year() {
   return (
     <section id="year" className="dark-section">
-      <Label number={6}>My 2026</Label>
-      <p className="year-note">Bars run from my first commit to my latest one. For the paper, they follow its drafts.</p>
+      <Label number={6}>2026 timeline</Label>
+      <p className="year-note">Spans run from first commit to latest commit—or draft dates for the paper.</p>
       <div className="year">
         <div className="year-months mono" aria-hidden="true">
           {months.map((month) => (
@@ -105,7 +105,7 @@ export function Year() {
 export function Toolkit() {
   return (
     <section id="tools" className="dark-section tools">
-      <p className="mono">What I use</p>
+      <p className="mono">Stack &amp; tools</p>
       {skills.map((group, i) => (
         <details key={group.name} open={i === 0}>
           <summary>

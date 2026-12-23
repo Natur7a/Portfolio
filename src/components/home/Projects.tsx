@@ -35,11 +35,11 @@ export default function Projects() {
   return (
     <section id="projects" className="light works">
       <Label number={1}>Selected projects</Label>
-      <Lines className="huge to-right" lines={["Things I built", "alone and", "with teams."]} />
+      <Lines className="huge to-right" lines={["Built solo,", "and with", "small teams."]} />
       <div className="works-turn">
         <Emblem words={["MOSES HANDOYO", "PROJECTS 2026"]} />
         <a href="#kome" className="mono">
-          View projects ↓
+          Browse projects ↓
         </a>
       </div>
       <CaseStack>
@@ -53,9 +53,9 @@ export default function Projects() {
                 <Link
                   href={projectHref(project)}
                   className="text-link"
-                  aria-label={`${project.name}: ${project.href ? "read the paper" : "see the project"}`}
+                  aria-label={`${project.name}: ${project.href ? "read paper" : "view project"}`}
                 >
-                  {project.href ? "Read the paper" : "See the project"}
+                  {project.href ? "Read paper" : "View project"}
                 </Link>
                 <div className="case-part">
                   <svg viewBox="0 0 40 40" aria-hidden="true">

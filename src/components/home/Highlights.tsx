@@ -39,7 +39,7 @@ export default function Highlights() {
           </p>
         }
       >
-        Work at BINUS
+        BINUS IT Division
       </Label>
       <div className="tabs" data-playing={playing}>
         {highlights.map((entry, i) => (
@@ -69,7 +69,7 @@ export default function Highlights() {
         <p>{item.text}</p>
         <p className="told-link">
           <a href="#roles" className="text-link">
-            See the role
+            Full role details
           </a>
         </p>
       </div>

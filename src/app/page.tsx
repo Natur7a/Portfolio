@@ -20,16 +20,16 @@ export default function Home() {
           <div className="stage" data-stage>
             <h1 className="huge centered">
               <span className="line">
-                I turn one <Chip kind="picture" />
+                One <Chip kind="picture" /> image
               </span>{" "}
-              <span className="line">picture into a</span>{" "}
+              <span className="line">reshapes a</span>{" "}
               <span className="line">
                 <Chip kind="desktop" /> whole desktop.
               </span>
             </h1>
             <p className="mono intro-note">
-              I&apos;m Moses Handoyo. I used to build school systems in .NET. Now I&apos;m building Kome, a Windows app named after the
-              Japanese word for rice.
+              I&apos;m Moses Handoyo. Formerly built .NET school systems at BINUS. Now building Kome—a Windows desktop app named
+              after the Japanese word for rice.
             </p>
             <div className="demo-space" aria-hidden="true">
               <div className="kome-demo">
@@ -42,13 +42,13 @@ export default function Home() {
               </div>
             </div>
             <Link href="/Projects/kome" className="reel-button mono">
-              <span aria-hidden="true">▷</span> See Kome
+              <span aria-hidden="true">▷</span> Explore Kome
             </Link>
           </div>
         </section>
         <Projects />
         <div className="river" data-zone="river">
-          <Lines className="big-text centered" lines={["Before Kome,", "I made slow things fast."]} />
+          <Lines className="big-text centered" lines={["Before Kome,", "I made slow systems fast."]} />
         </div>
         <Highlights />
         <div className="deep" data-zone="deep">

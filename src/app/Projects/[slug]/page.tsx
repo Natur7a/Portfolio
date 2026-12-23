@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: Props) {
   const { slug } = await params
   const project = projectPages.find((item) => item.slug === slug)
   if (!project) return {}
-  return { title: `${project.name} | Moses Handoyo`, description: project.summary }
+  return { title: `${project.name} — Moses Handoyo`, description: project.summary }
 }
 
 export default async function ProjectPage({ params }: Props) {
@@ -49,7 +49,7 @@ export default async function ProjectPage({ params }: Props) {
               <dd>{project.year}</dd>
             </div>
             <div>
-              <dt>Built with</dt>
+              <dt>Stack</dt>
               <dd>{project.stack.join(", ")}</dd>
             </div>
           </dl>
@@ -66,7 +66,7 @@ export default async function ProjectPage({ params }: Props) {
           )}
           <div className="side-more">
             <div className="rule" />
-            <p className="mono">More projects</p>
+            <p className="mono">Next up</p>
             {others.map((other) => (
               <Link key={other.slug} href={projectHref(other)}>
                 <i style={{ background: panels[other.visual].background }} />

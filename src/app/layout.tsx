@@ -7,9 +7,9 @@ const sans = Host_Grotesk({ variable: "--font-host", subsets: ["latin"], weight:
 const mono = IBM_Plex_Mono({ variable: "--font-plex", subsets: ["latin"], weight: ["400", "500"] })
 
 export const metadata = {
-  title: "Moses Handoyo | Building Kome",
+  title: "Moses Handoyo — Building Kome",
   description:
-    "Moses Handoyo is an ex-software engineer building Kome, the Windows app that turns one picture into a matching desktop.",
+    "Moses Handoyo is a former BINUS software engineer building Kome, a Windows app that turns one image into a matching desktop.",
 }
 
 export const viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" }

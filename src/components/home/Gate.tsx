@@ -117,7 +117,7 @@ export default function Gate() {
         </p>
       </div>
       <Emblem words={["MOSES HANDOYO", "BUILDING KOME"]} />
-      <p className="gate-line">Moses Handoyo. Ex-software engineer, building Kome.</p>
+      <p className="gate-line">Moses Handoyo. Ex-BINUS engineer, now building Kome.</p>
       <button className="gate-enter mono" onClick={() => enter(true)}>
         Enter with sound <span aria-hidden="true">→</span>
       </button>

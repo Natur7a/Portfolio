@@ -8,8 +8,8 @@ import Laptop from "./Laptop"
 export default function Contact() {
   return (
     <section id="contact" className="light contact">
-      <Lines className="huge centered" lines={["Let’s talk.", "Drop me a line."]} />
-      <p className="contact-text">Email me, or find me on GitHub, LinkedIn and Instagram.</p>
+      <Lines className="huge centered" lines={["Let’s talk.", "Send a note."]} />
+      <p className="contact-text">Reach out by email, or find my work on GitHub, LinkedIn, and Instagram.</p>
       <a href={`mailto:${contact.email}`} className="contact-button">
         <span className="text-link">Email me</span>
         <Image src="/profile.jpg" alt="" width={88} height={88} />
@@ -19,9 +19,9 @@ export default function Contact() {
         <div className="foot-links">
           <p>
             <a href="#projects">Projects</a>
-            <a href="#roles">Roles</a>
+            <a href="#roles">Experience</a>
             <a href="#education">Education</a>
-            <a href="#tools">What I use</a>
+            <a href="#tools">Stack</a>
           </p>
           <p>
             <a href="#more">Smaller builds</a>
@@ -46,7 +46,7 @@ export default function Contact() {
         </div>
         <div className="foot-bar mono">
           <span>
-            Ask AI about me: <CopyPrompt />
+            Ask an AI about me: <CopyPrompt />
           </span>
           <span className="foot-switch">
             <b>Human</b>

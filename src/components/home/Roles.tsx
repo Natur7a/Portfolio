@@ -7,10 +7,10 @@ import Lines from "../ui/Lines"
 export default function Roles() {
   return (
     <section id="roles" className="dark-section">
-      <Label number={3}>Roles</Label>
+      <Label number={3}>Experience</Label>
       <Lines
         className="big-text indent"
-        lines={["I joined as an intern, stayed as an engineer, and worked on systems the school’s staff use every day."]}
+        lines={["Started as an intern, stayed as an engineer—building the systems BINUS staff run on every day."]}
       />
       <div className="roles">
         {roles.map((role, i) => (
