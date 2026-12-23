@@ -2539,7 +2539,8 @@ details[open]::details-content {
 .dark-section {
   scroll-margin-top: 66px;
 }
-/* The photo and its desktop share a frame throughout the scroll. */
+/* The photo and its desktop share a frame. The sky canvas flies the photo in and
+   lands it here, so keep the transform below in step with Sky.tsx. */
 .demo-space {
   position: absolute;
   inset: 84px 6% calc(80px + var(--reel-lift, 0px));

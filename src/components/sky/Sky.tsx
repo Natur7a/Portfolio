@@ -55,9 +55,10 @@ export default function Sky() {
     const intro = find("intro")
     const stage = intro?.querySelector<HTMLElement>("[data-stage]")
     const headline = intro?.querySelector<HTMLElement>("h1")
+    const demo = intro?.querySelector<HTMLElement>("[data-demo]")
     const deep = find("deep")
     const river = find("river")
-    if (!intro || !stage || !headline || !deep || !river) return
+    if (!intro || !stage || !headline || !demo || !deep || !river) return
     const rooms = [...deep.querySelectorAll<HTMLElement>(":scope > section")]
     setSoundScene("field")
 
@@ -201,6 +202,10 @@ export default function Sky() {
 
       if (inIntro) {
         const blend = between(0.29, 0.45, progress)
+        const expand = between(0.5, 0.68, progress)
+        // The photo drifts in as one more screen on the spiral. The page only
+        // takes it over once it lies flat on the exact spot of the DOM copy.
+        const photo = between(0.6, 0.625, progress)
         show = blend === 0 ? "field" : blend === 1 ? "galaxy" : "blend"
         const drain = between(0.005, 0.35, progress)
         // While anything moves the water, the headline is part of it. At rest it is plain text again.
@@ -222,6 +227,20 @@ export default function Sky() {
         }
         if (blend > 0) {
           scene.galaxy(clamp((progress - 0.29) / 0.71), time, blend)
+          const box = demo.getBoundingClientRect()
+          // Same scale and tilt as .kome-demo in globals.css
+          scene.photo(
+            0.1 + 0.55 * clamp((progress - 0.29) / 0.27),
+            between(0.42, 0.605, progress),
+            time,
+            photo < 1 ? Math.min(1, blend * 1.4) : 0,
+            {
+              x: box.left + box.width / 2,
+              y: box.top + box.height / 2,
+              height: demo.offsetHeight * (0.32 + 0.68 * expand),
+              tilt: (7 * (1 - expand) * Math.PI) / 180,
+            },
+          )
           const hole = water.uHole.value
           hole.set(mix(hole.x, width / 2, blend), mix(hole.y, height / 2, blend))
         }
@@ -243,9 +262,9 @@ export default function Sky() {
           styledProgress = progress
           stage.style.setProperty("--intro-rest", String(1 - between(0, 0.085, progress)))
           stage.style.setProperty("--reel", String(reveal))
-          stage.style.setProperty("--photo", String(between(0.4, 0.5, progress)))
-          stage.style.setProperty("--expand", String(between(0.47, 0.68, progress)))
-          stage.style.setProperty("--widgets", String(between(0.6, 0.72, progress)))
+          stage.style.setProperty("--photo", String(photo))
+          stage.style.setProperty("--expand", String(expand))
+          stage.style.setProperty("--widgets", String(between(0.63, 0.74, progress)))
           stage.style.setProperty("--launcher", String(between(0.68, 0.8, progress)))
           stage.style.setProperty("--reel-lift", `${bottom}px`)
         }

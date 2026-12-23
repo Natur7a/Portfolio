@@ -32,7 +32,7 @@ export default function Home() {
               after the Japanese word for rice.
             </p>
             <div className="demo-space" aria-hidden="true">
-              <div className="kome-demo">
+              <div className="kome-demo" data-demo>
                 <div className="demo-bar"><span>米　 Desktop　 ① ② ③</span><span>Wi-Fi　 86%　 18:42</span></div>
                 <div className="demo-clock">18:42<small>Friday, 12 June</small></div>
                 <div className="demo-launcher">

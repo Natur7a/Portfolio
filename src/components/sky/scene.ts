@@ -17,6 +17,25 @@ const planes = [
   { src: "/projects/kome-tiling.webp", aspect: 1.78 },
 ]
 
+/** The photo that leaves the spiral, flattens in the middle and becomes the desktop */
+const hero = { src: "/looks/kome-dusk.webp", aspect: 16 / 9 }
+
+/** Where the page draws the same photo: center and height in px, tilt in radians */
+export type Frame = { x: number; y: number; height: number; tilt: number }
+
+/** Each screen rides a spiral from the core to just past the camera */
+function ride(turn: number, life: number, narrow: number) {
+  const angle = turn + life * 3.4
+  const radius = 0.15 + Math.pow(life, 1.5) * 3.7
+  const calm = 1 - life
+  return {
+    position: [Math.cos(angle) * radius * 1.35 * narrow, Math.sin(angle) * radius * 0.8, -7 + life * 12.4],
+    rotation: [Math.sin(angle * 1.3) * calm * 1.1, Math.cos(angle) * (0.25 + calm * 1.5), Math.sin(angle) * calm * 1.2 + 0.08],
+    size: 1.25 * narrow,
+    bend: calm * 0.8,
+  }
+}
+
 /** Where the camera stands and how the water behaves, blended by the director in Sky.tsx */
 export type View = { eye: [number, number, number]; look: [number, number, number]; roll: number; depth: number; trail: number; opacity: number; rim: number }
 
@@ -41,6 +60,7 @@ export class SkyScene {
   }
   private galaxyUniforms = { uTime: { value: 0 }, uGrow: { value: 1 }, uOpacity: { value: 1 }, uDpr: { value: 1 }, uTint: { value: new THREE.Vector3(0.92, 0.95, 1) } }
   private meshes: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = []
+  private hero: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> | null = null
   private disposables: { dispose(): void }[] = []
   private generation = 0
   private width = 1
@@ -150,7 +170,7 @@ export class SkyScene {
     const geometry = new THREE.PlaneGeometry(1, 1, 16, 1)
     this.disposables.push(geometry)
     const loader = new THREE.TextureLoader()
-    for (const plane of planes) {
+    for (const plane of [...planes, hero]) {
       const map = loader.load(plane.src)
       map.colorSpace = THREE.NoColorSpace
       map.generateMipmaps = true
@@ -162,7 +182,8 @@ export class SkyScene {
       })
       const mesh = new THREE.Mesh(geometry, material)
       mesh.userData.aspect = plane.aspect
-      this.meshes.push(mesh)
+      if (plane === hero) this.hero = mesh
+      else this.meshes.push(mesh)
       this.galaxyScene.add(mesh)
       this.disposables.push(map, material)
     }
@@ -198,7 +219,7 @@ export class SkyScene {
         this.renderer.compile(this.galaxyScene, this.galaxyCamera)
         this.renderer.setRenderTarget(null)
       },
-      ...this.meshes.map((mesh) => async () => {
+      ...[this.hero!, ...this.meshes].map((mesh) => async () => {
         const map = mesh.material.uniforms.tMap.value as THREE.Texture
         const image = map.image as HTMLImageElement | undefined
         if (!image) return
@@ -248,19 +269,46 @@ export class SkyScene {
       // Zero alpha would still draw and sample each texture behind the desktop.
       mesh.visible = fade > 0
       if (!mesh.visible) return
-      // Each screen rides a spiral from the core to just past the camera
       const life = (i / this.meshes.length + time * 0.035 + progress * 0.75) % 1
-      const angle = i * 2.4 + life * 3.4
-      const radius = 0.15 + Math.pow(life, 1.5) * 3.7
-      mesh.position.set(Math.cos(angle) * radius * 1.35 * narrow, Math.sin(angle) * radius * 0.8, -7 + life * 12.4)
-      const calm = 1 - life
-      mesh.rotation.set(Math.sin(angle * 1.3) * calm * 1.1, Math.cos(angle) * (0.25 + calm * 1.5), Math.sin(angle) * calm * 1.2 + 0.08)
-      const size = 1.25 * narrow
+      const { position, rotation, size, bend } = ride(i * 2.4, life, narrow)
+      mesh.position.set(position[0], position[1], position[2])
+      mesh.rotation.set(rotation[0], rotation[1], rotation[2])
       mesh.scale.set(size * mesh.userData.aspect, size, size)
       mesh.material.uniforms.uAlpha.value = fade * Math.min(1, life * 7) * Math.min(1, (1 - life) * 9)
-      mesh.material.uniforms.uBend.value = calm * 0.8
+      mesh.material.uniforms.uBend.value = bend
       mesh.renderOrder = life
     })
+  }
+
+  /** The photo tumbles along the spiral with the others (life), then swims flat onto
+   * its place in the page (settled), where the DOM takes over once alpha drops to 0. */
+  photo(life: number, settled: number, time: number, alpha: number, frame: Frame) {
+    const mesh = this.hero
+    if (!mesh) return
+    mesh.visible = alpha > 0
+    if (!mesh.visible) return
+    const { position, rotation, size, bend } = ride(1.9, life, this.width < this.height ? 0.62 : 1)
+    // The world is this tall at z = 0, so a flat plane there covers exact pixels
+    const world = 2 * this.galaxyCamera.position.z * Math.tan(THREE.MathUtils.degToRad(this.galaxyCamera.fov / 2))
+    const unit = world / this.height
+    const to = (a: number, b: number) => a + (b - a) * settled
+    mesh.position.set(
+      to(position[0], (frame.x - this.width / 2) * unit),
+      to(position[1], (this.height / 2 - frame.y) * unit),
+      to(position[2], 0),
+    )
+    // The scroll carries it, and the water keeps rocking it while the scroll rests
+    mesh.rotation.set(
+      to(rotation[0] + Math.sin(time * 0.9) * 0.22, 0),
+      to(rotation[1] + Math.sin(time * 0.7 + 1) * 0.28, 0),
+      to(rotation[2] + Math.sin(time * 0.6 + 2) * 0.12, frame.tilt),
+    )
+    const height = to(size, frame.height * unit)
+    mesh.scale.set(height * hero.aspect, height, to(size, 1))
+    // It is still curling as it reaches the middle, and goes flat last
+    mesh.material.uniforms.uBend.value = (bend + 0.35 + Math.sin(time * 1.4) * 0.3) * (1 - settled * settled)
+    mesh.material.uniforms.uAlpha.value = alpha * Math.min(1, life * 7)
+    mesh.renderOrder = 2
   }
 
   render(which: "field" | "blend" | "galaxy" | "orbit", behindGate: boolean) {
